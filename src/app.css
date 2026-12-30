@@ -1,0 +1,30 @@
+body {
+  font-family: 'Onest Variable', system-ui, sans-serif;
+  margin: 0;
+}
+
+/* The desk fills the window and its pages scroll inside it, so the window needs no room for a scrollbar. */
+html {
+  scrollbar-gutter: auto;
+}
+
+/* With a mouse, fields and buttons can be lower than on a phone, so more rows fit. */
+@media (min-width: 1024px) {
+  :root { --control-h: 2rem; --control-h-sm: 1.75rem; }
+}
+
+/* Small and medium laptops (1366 x 768, 1440 x 900, or a big screen set to 125%) get the same pages, only tighter.
+   Every gap, padding and row height in the app is a multiple of --spacing, so these few values fit all pages at once.
+   The smallest texts are set in px and keep their size, so nothing becomes hard to read. */
+@media (min-width: 1024px) and (max-width: 1599px), (min-width: 1024px) and (max-height: 799px) {
+  :root {
+    font-size: 15px;
+    --spacing: 3.25px;
+    --control-h: 30px;
+    --control-h-sm: 26px;
+  }
+}
+
+/* Numbers are typed, never stepped, so the little up and down buttons are not needed. */
+input[type='number'] { appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
