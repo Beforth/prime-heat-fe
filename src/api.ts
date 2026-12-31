@@ -69,7 +69,7 @@ export async function send<T = unknown>(method: string, path: string, body?: unk
 
 /** The names of the permissions, as in accounts/access.py. */
 export type Right = 'view_requests' | 'make_requests' | 'view_orders' | 'make_orders' | 'approve_orders' | 'view_vendors' | 'edit_vendors' | 'view_prices' | 'view_payments' | 'record_payments'
-  | 'view_stock' | 'edit_items' | 'view_inward' | 'make_inward' | 'view_outward' | 'make_outward' | 'view_counts' | 'make_counts' | 'approve_counts' | 'check_quality' | 'view_reports' | 'view_activity' | 'edit_projects' | 'manage_users'
+  | 'view_stock' | 'edit_items' | 'view_inward' | 'make_inward' | 'view_outward' | 'make_outward' | 'view_counts' | 'make_counts' | 'approve_counts' | 'check_quality' | 'view_reports' | 'view_activity' | 'edit_projects' | 'edit_settings' | 'manage_users'
 /** `may` is everything this person can do. `extra` is the part that is their own and not from a group. */
 export interface User {
   id: number; username: string; name: string; first_name: string; last_name: string; email: string; is_active: boolean; is_admin: boolean

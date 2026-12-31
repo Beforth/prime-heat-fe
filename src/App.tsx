@@ -5,7 +5,7 @@ import { Avatar } from './components/ui/avatar'
 import { Breadcrumb } from './components/ui/breadcrumb'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, Sheet, SheetContent, SheetTitle } from './components/ui/dialog'
-import { ArrowLeftIcon, BarChartIcon, BoxIcon, ClipboardCheckIcon, ClipboardListIcon, FolderIcon, HelpCircleIcon, HomeIcon, ListChecksIcon, MenuIcon, ReceiptIcon, SendIcon, ShieldCheckIcon, ShoppingBagIcon, StoreIcon, TagIcon, TruckIcon, UsersIcon } from './components/ui/icons'
+import { ArrowLeftIcon, BarChartIcon, BoxIcon, ClipboardCheckIcon, ClipboardListIcon, FolderIcon, HelpCircleIcon, HomeIcon, ListChecksIcon, MenuIcon, ReceiptIcon, SendIcon, SettingsIcon, ShieldCheckIcon, ShoppingBagIcon, StoreIcon, TagIcon, TruckIcon, UsersIcon } from './components/ui/icons'
 import { Input } from './components/ui/input'
 import { Field } from './components/ui/label'
 import { ShortcutsDialog } from './components/ui/shortcuts-dialog'
@@ -23,6 +23,7 @@ import { GrnPage, IndentPage, ItemPage, OrderPage } from './records'
 import { Rates, VendorPage } from './rates'
 import { Home } from './home'
 import { ReportPage, Reports } from './reports'
+import { Settings } from './settings'
 import { GroupPage, Groups, UserPage, Users } from './users'
 
 export default function App() {
@@ -68,7 +69,7 @@ const PAGES: Record<string, { needs: Right[]; draw: Draw }> = {
   paper: { needs: [], draw: (_, a, b) => <Paper key={`${a}${b}`} kind={a} id={b} /> }, receive: { needs: ['make_inward'], draw: (_, a) => <Receive key={a} id={+a} /> },
   bills: { needs: ['view_payments'], draw: () => <Bills /> }, vendors: { needs: ['view_vendors'], draw: () => <Vendors /> }, vendor: { needs: ['view_vendors'], draw: (nav, a) => <VendorPage key={a} id={+a} nav={nav} /> }, rates: { needs: ['view_prices'], draw: () => <Rates /> },
   reports: { needs: ['view_reports'], draw: (nav) => <Reports nav={nav} /> }, report: { needs: ['view_reports'], draw: (nav, a) => <ReportPage key={a} id={a} nav={nav} /> },
-  projects: { needs: ['edit_projects'], draw: () => <Projects /> }, users: { needs: ['manage_users'], draw: (nav) => <Users nav={nav} /> }, groups: { needs: ['manage_users'], draw: (nav) => <Groups nav={nav} /> },
+  settings: { needs: ['edit_settings'], draw: () => <Settings /> }, projects: { needs: ['edit_projects'], draw: () => <Projects /> }, users: { needs: ['manage_users'], draw: (nav) => <Users nav={nav} /> }, groups: { needs: ['manage_users'], draw: (nav) => <Groups nav={nav} /> },
   user: { needs: ['manage_users'], draw: (_, a) => <UserPage key={a} id={+a} /> }, 'new:user': { needs: ['manage_users'], draw: () => <UserPage key="new" /> },
   group: { needs: ['manage_users'], draw: (nav, a) => <GroupPage key={a} id={+a} nav={nav} /> }, 'new:group': { needs: ['manage_users'], draw: (nav) => <GroupPage key="new" nav={nav} /> },
   'new:indent': { needs: ['make_requests'], draw: (_, a) => <NewIndent key={a} item={a} /> }, 'new:order': { needs: ['make_orders'], draw: (nav, a) => <NewOrder key={a} pick={a} nav={nav} /> },
@@ -92,7 +93,7 @@ const MENU: Entry[] = [
   ] },
   { id: 'quality', label: 'Quality check', icon: <ClipboardCheckIcon />, count: (d) => d.steps.inspect },
   { id: 'reports', label: 'Reports', icon: <BarChartIcon />, also: ['report'] },
-  { label: 'Settings', items: [{ id: 'projects', label: 'Projects', icon: <FolderIcon /> }, { id: 'users', label: 'Users', icon: <UsersIcon />, also: ['user', 'new:user'] }, { id: 'groups', label: 'Permission groups', icon: <ShieldCheckIcon />, also: ['group', 'new:group'] }] },
+  { label: 'Settings', items: [{ id: 'projects', label: 'Projects', icon: <FolderIcon /> }, { id: 'users', label: 'Users', icon: <UsersIcon />, also: ['user', 'new:user'] }, { id: 'groups', label: 'Permission groups', icon: <ShieldCheckIcon />, also: ['group', 'new:group'] }, { id: 'settings', label: 'Company settings', icon: <SettingsIcon /> }] },
 ]
 const split = (id: string): [string, string, string] => { const [x = '', y = '', a = '', b = ''] = id.split(':'); return x === 'new' ? [`new:${y}`, a, b] : [x, y, a] }
 
