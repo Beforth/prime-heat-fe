@@ -15,7 +15,7 @@ npm run build && npm run lint
 
 ## Put it live on Vercel
 
-1. Set the domain of the backend in `vercel.json`, in place of `set-the-backend-domain.invalid`.
+1. Set the domain of the backend in `vercel.json`. Now it is `api-prime-heat.encryptedbar.com`.
 2. Import this repo in Vercel. The build settings are in `vercel.json`.
 3. Add the Vercel address to `CSRF_TRUSTED_ORIGINS` in the `.env` of the backend and restart it.
 
