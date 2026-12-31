@@ -19,7 +19,7 @@ npm run build && npm run lint
 2. Import this repo in Vercel. The build settings are in `vercel.json`.
 3. Add the Vercel address to `CSRF_TRUSTED_ORIGINS` in the `.env` of the backend and restart it.
 
-Vercel passes `/api` on to the backend, so the sign-in cookie belongs to one address and no CORS is needed.
+Vercel passes `/api` on to the backend, so the sign-in cookie belongs to one address and no CORS is needed. The rule is `/api/(.*)`, because `/api/:path*` misses addresses that end in a slash, and all of them do.
 
 ## How the screens work
 
