@@ -1,16 +1,17 @@
 import * as React from 'react'
 
-import { can, useApi, type ItemRate, type ItemRates, type Order, type Purchase, type VendorDetail, type VendorItem, type VendorRate } from './api'
+import { may, useApi, type ItemRate, type ItemRates, type Order, type Purchase, type VendorDetail, type VendorItem, type VendorRate } from './api'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { formatCurrency, plural } from './components/ui/format'
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from './components/ui/icons'
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, ReceiptIcon } from './components/ui/icons'
 import { Input } from './components/ui/input'
 import { Segmented } from './components/ui/segmented'
 import { cn } from './lib/utils'
 import { Dash, Listing, Pair, Two, type Col } from './listing'
 import { HistoryPart, VendorEdit, orderCols, sees } from './lists'
 import { Load, None, Note, Page, Part, formatDay, link, money, n, sum, today, useDesk, type Nav } from './parts'
+import { showReport } from './reports'
 
 /** A rate keeps its paise: ₹2.50 is not ₹3. */
 export const rate = (value: number) => formatCurrency(value, { decimals: Number.isInteger(value) ? 0 : 2 })
@@ -79,7 +80,7 @@ const VENDOR_COLS = (uom: string): Col<VendorRate>[] => [
 ]
 const PURCHASE_COLS = (uom: string): Col<Purchase>[] => [
   { head: 'Order no.', value: (p) => p.po.number, cell: (p) => p.po.number }, { head: 'Date', value: (p) => p.on, cell: (p) => on(p.on) }, { head: 'Vendor', value: (p) => p.vendor.name, cell: (p) => p.vendor.name }, { head: 'Quantity', value: (p) => p.quantity, end: true, cell: (p) => `${n(p.quantity)} ${uom}` },
-  { head: 'Rate', value: (p) => p.rate, end: true, cell: (p) => <b className="font-semibold">{rate(p.rate)}</b> }, { head: 'Against the time before', value: (p) => p.change ?? 0, end: true, cell: (p) => <Change of={p.change} /> }, { head: 'Amount', value: (p) => p.amount, end: true, cell: (p) => money(p.amount) },
+  { head: 'Rate', value: (p) => p.rate, end: true, cell: (p) => <b className="font-semibold">{rate(p.rate)}</b> }, { head: 'Against the time before', value: (p) => p.change ?? 0, end: true, cell: (p) => <Change of={p.change} /> }, { head: 'Amount', total: (p) => p.amount, value: (p) => p.amount, end: true, cell: (p) => money(p.amount) },
 ]
 /** Everything known about what an item costs. It stands on the item's own page. */
 export function RatesPart({ id, jump }: { id: number; jump?: boolean }) {
@@ -151,7 +152,7 @@ const BOUGHT_COLS: Col<VendorItem>[] = [
 export function VendorPage({ id, nav }: { id: number; nav: Nav }) {
   const { user } = useDesk()
   return <Load query={useApi<VendorDetail>(`vendors/${id}/`)}>{(v) => (
-    <Page title={v.name} record={v.name} facts={[v.contact, v.phone, v.email, v.gstin && `GSTIN ${v.gstin}`, `${plural(v.credit_days!, 'day')} credit from ${v.credit_from === 'grn' ? 'GRN' : 'invoice'} date`].filter(Boolean).join(', ')} act={can(user, 'purchase') && <><VendorEdit vendor={v} /><Button onClick={() => nav.go('new:order')}><PlusIcon />Make an order</Button></>}>
+    <Page title={v.name} record={v.name} facts={[v.contact, v.phone, v.email, v.gstin && `GSTIN ${v.gstin}`, `${plural(v.credit_days!, 'day')} credit from ${v.credit_from === 'grn' ? 'GRN' : 'invoice'} date`].filter(Boolean).join(', ')} act={<>{may(user, 'view_payments') && may(user, 'view_reports') && <Button variant="outline" onClick={() => { showReport('vendor-statement', { vendor: String(id) }); nav.go('report:vendor-statement') }}><ReceiptIcon />Statement</Button>}{may(user, 'edit_vendors') && <VendorEdit vendor={v} />}{may(user, 'make_orders') && <Button onClick={() => nav.go('new:order')}><PlusIcon />Make an order</Button>}</>}>
       <dl className="grid grid-cols-2 gap-4 @2xl/page:grid-cols-4">{([['Ordered so far', money(v.bought)], ['Orders', n(v.orders)], ['Different items', n(v.items.length)], ['To pay', money(v.to_pay)]] as const).map(([label, value]) => <div key={label}><dt className="text-[13px] text-muted-foreground">{label}</dt><dd className="text-2xl font-semibold tracking-tight">{value}</dd></div>)}</dl>
       <Part title="Items bought from them"><Listing id={`vendor-items:${id}`} rows={v.items} cols={BOUGHT_COLS} open={(i) => `item:${i.id}:rates`} empty="Nothing was ordered from this vendor yet." /></Part>
       <Part title="Their orders"><Listing<Order> id={`vendor-orders:${id}`} path={`orders/?vendor=${id}`} cols={orderCols(sees(user))} open={(o) => `order:${o.id}`} empty="No orders yet." /></Part>

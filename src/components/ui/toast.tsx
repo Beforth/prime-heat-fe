@@ -101,7 +101,7 @@ export function Toaster() {
     () => none,
   );
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="pointer-events-none fixed right-4 bottom-20 z-[100] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {list.map((t) => (
         <div
           key={t.id}

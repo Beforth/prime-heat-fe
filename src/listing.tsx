@@ -11,10 +11,12 @@ import { Popover, PopoverContent, PopoverTrigger } from './components/ui/popover
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import { useKept } from './frame'
 import { cn } from './lib/utils'
+import { NumberInput } from './number-input'
+import { PrintList, Printing } from './print-list'
 import { Boxed, Choice, Note, link, n, today, useBoxed, useDesk, useProjects, useVendors } from './parts'
 
-/** One column. `sort` is the server's name for it. `value` is what a list held in the browser sorts by. An `off` column shows only when someone asks for it. */
-export interface Col<T> { head: string; cell: (row: T) => React.ReactNode; sort?: string; value?: (row: T) => string | number; end?: boolean; off?: boolean }
+/** One column. `sort` is the server's name for it. `value` is what a list held in the browser sorts by. An `off` column shows only when someone asks for it. `total` is the money that may be added up at the foot of the paper. */
+export interface Col<T> { head: string; cell: (row: T) => React.ReactNode; sort?: string; value?: (row: T) => string | number; end?: boolean; off?: boolean; total?: (row: T) => number }
 /** The views of a list, such as Late or Paid. They stand above it as tabs with a count. A third word marks a view that needs attention. */
 export interface Views { name: string; label: string; options: readonly (readonly [string, string, 'alert'?])[] }
 export type Filter = 'dates' | 'vendor' | 'project' | Views
@@ -26,6 +28,8 @@ const kept = new Map<string, State>()
 /** The row opened last in each list. The arrow keys start there after Back. */
 const openedRow = new Map<string, number>()
 export const forgetLists = () => kept.clear()
+/** Opens a list already narrowed, for a figure that counts just those rows. */
+export const showList = (id: string, f: Record<string, string>) => { kept.set(id, { ...START, f }) }
 
 const SIZES = ['10', '25', '50', '100'].map((s) => [s, s] as const)
 const readSize = () => { const size = localStorage.getItem('rows-per-page') ?? ''; return SIZES.some(([s]) => s === size) ? Number(size) : 25 }
@@ -58,10 +62,11 @@ export const Two = ({ title, note, className }: { title: React.ReactNode; note?:
   <span className={cn('block max-w-60 min-w-36', className)}><span className="block truncate font-medium" title={typeof title === 'string' ? title : undefined}>{title}</span>{note && <span className="block truncate text-xs text-muted-foreground">{note}</span>}</span>
 )
 /** Two facts of equal weight in one cell, such as a date and who entered it. */
-export const Pair = ({ top, note }: { top: React.ReactNode; note?: React.ReactNode }) => <span className="block">{top}{note && <span className="block max-w-44 truncate text-xs font-normal text-muted-foreground">{note}</span>}</span>
+export const Pair = ({ top, note, end }: { top: React.ReactNode; note?: React.ReactNode; end?: boolean }) => <span className="block">{top}{note && <span className={cn('block max-w-44 truncate text-xs font-normal text-muted-foreground', end && 'ms-auto')}>{note}</span>}</span>
 /** A document with several materials shows one per line, in step across its columns. */
 export function Lines<L extends { id: number }>({ of, show, count }: { of: L[]; show: (line: L) => React.ReactNode; count?: boolean }) {
-  return <span className={cn('grid', count && 'min-w-44')}>{of.slice(0, 3).map((l) => <span key={l.id} className={count ? 'max-w-60 truncate' : undefined}>{show(l)}</span>)}{of.length > 3 && <span className="text-xs text-muted-foreground">{count ? `and ${of.length - 3} more` : ' '}</span>}</span>
+  const most = React.useContext(Printing) ? of.length : 3
+  return <span className={cn('grid', count && 'min-w-44')}>{of.slice(0, most).map((l) => <span key={l.id} className={count ? 'max-w-60 truncate' : undefined}>{show(l)}</span>)}{of.length > most && <span className="text-xs text-muted-foreground">{count ? `and ${of.length - 3} more` : ' '}</span>}</span>
 }
 export const Dash = () => <span className="text-muted-foreground/60">-</span>
 
@@ -80,14 +85,14 @@ export function Listing<T extends { id: number }>({ id, path, rows: given, cols,
   const query = new URLSearchParams(Object.entries({ ...f, when: '', q, sort, page: String(state.page), size: String(size) }).filter(([, v]) => v)).toString()
   const list = useQuery({ queryKey: [path, 'list', query], queryFn: () => call<Paged<T>>('GET', `${path}${path!.includes('?') ? '&' : '?'}${query}`), enabled: !!path, placeholderData: keepPreviousData })
   const views = filters.find((x) => typeof x === 'object'), boxes = filters.filter((x) => typeof x === 'string'), view = views ? (f[views.name] ?? '') : ''
-  const local = React.useMemo<Paged<T> | undefined>(() => {
+  const local = React.useMemo<(Paged<T> & { every: T[] }) | undefined>(() => {
     if (!given) return undefined
     const parts = q.toLowerCase().split(/\s+/).filter(Boolean), by = cols.find((c) => c.head === field)?.value
     const found = given.filter((r) => parts.every((w) => look!(r).toLowerCase().includes(w))), all = found.filter((r) => keep?.(r, f) ?? true)
     const counts = views && { all: found.length, ...Object.fromEntries(views.options.map(([v]) => [v, found.filter((r) => keep!(r, { ...f, [views.name]: v })).length])) }
     if (by) all.sort((a, b) => { const x = by(a), y = by(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true })) * (sort.startsWith('-') ? -1 : 1) })
     const page = Math.min(state.page, Math.max(1, Math.ceil(all.length / size)))
-    return { rows: all.slice((page - 1) * size, page * size), total: all.length, page, size, counts }
+    return { rows: all.slice((page - 1) * size, page * size), total: all.length, page, size, counts, every: all }
   }, [given, views, q, cols, field, keep, f, sort, state.page, size, look])
   const data = given ? local : list.data, narrowed = !!q || Object.entries(f).some(([k, v]) => v && k !== views?.name)
   const box = React.useRef<HTMLDivElement>(null), turn = (page: number) => { set({ page }); box.current?.scrollTo({ top: 0 }) }
@@ -106,9 +111,23 @@ export function Listing<T extends { id: number }>({ id, path, rows: given, cols,
     else if (e.key === ' ' && pick?.can(data.rows[at]!)) { e.preventDefault(); tick([data.rows[at]!.id], !ticked.includes(data.rows[at]!.id)) }
     else if (e.key.startsWith('Page') && !bare) { e.preventDefault(); if (page >= 1 && page <= Math.ceil(data.total / data.size)) { openedRow.delete(id); turned.current = true; turn(page) } }
   }
+  /** Every row of the list as it is narrowed now, not only the page on the screen. */
+  const everything = async (most: number) => {
+    if (local) return { rows: local.every.slice(0, most), total: local.total }
+    const rows: T[] = [], ask = new URLSearchParams(query)
+    for (let page = 1, total = 1; rows.length < Math.min(total, most); page++) {
+      ask.set('page', String(page)); ask.set('size', '500')
+      const got = await call<Paged<T>>('GET', `${path}${path!.includes('?') ? '&' : '?'}${ask}`)
+      rows.push(...got.rows); total = got.total
+      if (!got.rows.length || rows.length >= total) return { rows: rows.slice(0, most), total }
+    }
+    return { rows: rows.slice(0, most), total: data!.total }
+  }
+  const print = !!data?.total && <PrintList cols={shown} load={everything} f={f} search={q} views={views as Views | undefined} boxed={boxed} />
   const tools = !!find || boxes.length > 0, extra = onData?.(data), clear = () => set({ words: '', f: view ? { [views!.name]: view } : {} })
   return (
     <div className={boxed ? '-m-4 flex flex-col' : card((data?.rows.length ?? 9) > 8)}><Boxed value={true}>
+      {boxed && print}
       {views && <div role="group" aria-label="Show" className="flex shrink-0 gap-1 overflow-x-auto border-b px-2 [scrollbar-width:none]">{([['', views.label], ...views.options] as Views['options']).map(([v, label, alert]) => { const on = v === view, count = data?.counts?.[v || 'all']; return (
         <button key={v} type="button" aria-pressed={on} onClick={() => set({ f: { ...f, [views.name]: v } })} className={cn('relative flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'font-semibold text-accent-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary' : 'text-muted-foreground hover:text-foreground')}>{label}
           {count != null && <span className={cn('min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums', alert && count ? 'bg-destructive/12 text-destructive' : on ? 'bg-accent' : 'bg-secondary')}>{n(count)}</span>}</button>
@@ -117,7 +136,7 @@ export function Listing<T extends { id: number }>({ id, path, rows: given, cols,
         {find && <div className="w-full @2xl/page:w-[19rem]"><Input type="search" aria-label={find} placeholder={find} leftIcon={<SearchIcon />} value={words} onChange={(e) => set({ words: e.target.value })} onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); toRow() } }} /></div>}
         {boxes.map((x) => <FilterBox key={x} filter={x} f={f} onChange={(part) => set({ f: { ...f, ...part } })} />)}
         {(narrowed || words) && <Button variant="ghost" onClick={clear}>Clear</Button>}
-        {!boxed && !bare && <span className="flex items-center gap-1"><SavedFilters name={mine} now={state} apply={(to) => set({ ...to, page: 1 })} /><ColumnChoice cols={cols} shown={shown} chosen={chosen} onChange={setChosen} /></span>}
+        {!boxed && !bare && <span className="flex items-center gap-1"><SavedFilters name={mine} now={state} apply={(to) => set({ ...to, page: 1 })} /><ColumnChoice cols={cols} shown={shown} chosen={chosen} onChange={setChosen} />{print}</span>}
         {ticked.length > 0 ? <span className="ms-auto flex items-center gap-2"><Button variant="ghost" onClick={() => setTicked([])}>Untick</Button><Button onClick={() => pick!.go(ticked)}>{pick!.label(ticked.length)}</Button></span> : extra && <div className="ms-auto">{extra}</div>}
       </div>}
       {!given && list.isError ? <div className="p-4"><Note tone="danger">{list.error.message}</Note></div> : !data ? <div role="status" aria-label="Loading" className="grid gap-3 p-4">{[1, 2, 3, 4, 5].map((k) => <span key={k} className="h-8 animate-pulse rounded-lg bg-secondary" />)}</div>
@@ -204,13 +223,13 @@ export const EntryTable = ({ heads, children }: { heads: Head[]; children: React
     <TableBody>{children}</TableBody>
   </Table></div>
 )
-export const EntryCell = ({ end, wide: broad, className, ...cell }: React.ComponentProps<'td'> & { end?: boolean; wide?: boolean }) => <TableCell className={cn('px-2.5 py-1.5', end && 'text-end tabular-nums', broad && wide, className)} {...cell} />
+export const EntryCell = ({ end, wide: broad, className, ...cell }: React.ComponentProps<'td'> & { end?: boolean; wide?: boolean }) => <TableCell className={cn('px-2.5 py-1.5', end && 'text-end whitespace-nowrap tabular-nums', broad && wide, className)} {...cell} />
 /** The material of a row. On a phone its name may take several lines, so that the fields stay on the screen. */
 export const EntryItem = ({ title, note, small }: { title: React.ReactNode; note: React.ReactNode; small?: React.ReactNode }) => (
   <span className="block w-26 whitespace-normal @2xl/page:w-auto @2xl/page:whitespace-nowrap"><span className="block font-medium">{title}</span><span className="block text-xs text-muted-foreground">{note}</span>{small && <span className="block text-xs text-muted-foreground @2xl/page:hidden">{small}</span>}</span>
 )
 /** A number in a table, with its unit behind it and what is wrong with it below. */
-export const EntryNumber = ({ label, unit, error, className, ...input }: React.ComponentProps<typeof Input> & { label: string; unit?: string; error?: string }) => (
-  <span className="inline-grid justify-items-end gap-1"><span className="flex items-center gap-2"><Input type="number" inputMode="decimal" min={0} step="0.001" aria-label={label} aria-invalid={error ? true : undefined} className={cn('w-20 text-end tabular-nums @2xl/page:w-28', className)} {...input} />{unit && <span className="hidden w-8 text-start text-xs text-muted-foreground @2xl/page:block">{unit}</span>}</span>
+export const EntryNumber = ({ label, unit, error, className, ...input }: React.ComponentProps<typeof NumberInput> & { label: string; unit?: string; error?: string }) => (
+  <span className="inline-grid justify-items-end gap-1"><span className="flex items-center gap-2"><NumberInput aria-label={label} aria-invalid={error ? true : undefined} className={cn('w-20 text-end tabular-nums @2xl/page:w-28', className)} {...input} />{unit && <span className="hidden w-8 text-start text-xs text-muted-foreground @2xl/page:block">{unit}</span>}</span>
     {error && <span className="max-w-24 text-end text-xs font-medium @2xl/page:max-w-44 whitespace-normal text-destructive">{error}</span>}</span>
 )

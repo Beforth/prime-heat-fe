@@ -44,6 +44,17 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   return reply.data as T
 }
 
+/** A file the server makes, with the name it gives it. */
+export async function fetchFile(path: string, body?: unknown): Promise<{ name: string; blob: Blob }> {
+  const response = await fetch(`/api/v1/${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify(body) }).catch(() => { throw new ApiError('No connection to the server.', 503) })
+  if (!response.ok) {
+    if (response.status === 403) void queryClient.invalidateQueries({ queryKey: ['accounts/session/'] })
+    throw new ApiError((await response.json().catch(() => null))?.message ?? 'The document could not be made. Try again.', response.status)
+  }
+  const said = response.headers.get('Content-Disposition') ?? '', coded = /filename\*=utf-8''([^;]+)/i.exec(said)?.[1]
+  return { name: coded ? decodeURIComponent(coded) : (/filename="([^"]+)"/.exec(said)?.[1] ?? 'document.pdf'), blob: await response.blob() }
+}
+
 export const useApi = <T,>(path: string, enabled = true) =>
   useQuery({ queryKey: [path], queryFn: () => call<T>('GET', path), enabled })
 
@@ -56,13 +67,19 @@ export async function send<T = unknown>(method: string, path: string, body?: unk
   }
 }
 
-export type Role = 'purchase' | 'store' | 'quality' | 'management' | 'admin'
+/** The names of the permissions, as in accounts/access.py. */
+export type Right = 'view_requests' | 'make_requests' | 'view_orders' | 'make_orders' | 'approve_orders' | 'view_vendors' | 'edit_vendors' | 'view_prices' | 'view_payments' | 'record_payments'
+  | 'view_stock' | 'edit_items' | 'view_inward' | 'make_inward' | 'view_outward' | 'make_outward' | 'view_counts' | 'make_counts' | 'approve_counts' | 'check_quality' | 'view_reports' | 'view_activity' | 'edit_projects' | 'manage_users'
+/** `may` is everything this person can do. `extra` is the part that is their own and not from a group. */
 export interface User {
-  id: number; username: string; name: string; first_name: string; last_name: string; email: string
-  role: Role; role_name: string; can_approve_po: boolean; can_authorise_adjustment: boolean; is_active: boolean
+  id: number; username: string; name: string; first_name: string; last_name: string; email: string; is_active: boolean; is_admin: boolean
+  title: string; groups: number[]; extra: Right[]; may: Right[]; last_login: string | null
 }
-/** Whether this person does the work of a role. The super admin does all of it. The server checks the same. */
-export const can = (user: User, role: Role) => user.role === role || user.role === 'admin'
+/** Whether this person may do something. The server checks the same. */
+export const may = (user: User, right: Right) => user.may.includes(right)
+export interface Permission { key: Right; name: string; note: string; needs: Right[]; mine: boolean }
+export interface PermissionSection { title: string; permissions: Permission[] }
+export interface Group { id: number; name: string; may: Right[]; users: { id: number; name: string }[] }
 export interface ItemRef { id: number; code: string; description: string; uom: string }
 export interface Stock { usable: number; reserved: number; available: number; on_order: number; pending: number; rejected: number }
 export interface Item extends ItemRef, Stock {
@@ -82,7 +99,7 @@ export interface Indent {
   required_by: string | null; remarks: string; status: 'cancelled' | 'to_buy' | 'covered'; warned: boolean; override_reason: string
   seen_available: number; seen_on_order: number; created_by: string; created_at: string
 }
-export interface Next { stage: number; text: string; role: Role | ''; link: string; label: string }
+export interface Next { stage: number; text: string; need: Right | ''; link: string; label: string }
 export interface IndentDetail extends Indent {
   next: Next | null
   orders: { id: number; number: string; quantity: number; fulfilled: number }[]
@@ -114,30 +131,26 @@ export interface Grn {
   challan_no: string; challan_date: string | null; invoice_no: string; invoice_date: string | null; cancelled: boolean; cancel_reason: string
   pending: number; created_by: string; created_at: string; lines: GrnLine[]; next?: Next | null
   invoice_amount?: number; amount_paid?: number; outstanding?: number; credit_days?: number; credit_from?: string
-  due_on?: string | null; payment_status?: 'awaited' | 'unpaid' | 'partial' | 'paid'
+  due_on?: string | null; payment_status?: 'awaited' | 'unpaid' | 'partial' | 'paid'; worth?: number
+  payments?: { id: number; amount: number; paid_on: string | null; method: string; reference: string; cancelled: boolean; cancel_reason: string; created_by: string | null }[]
 }
 export interface Bill { id: number; vendor: string; invoice_no: string; due_on: string | null; outstanding: number }
 export interface Alert { kind: string; level: 'danger' | 'warning' | 'info'; title: string; note: string; link: string }
 export interface Desk {
-  today: string; company: string; letterhead: { address: string; gstin: string; terms: string }; alerts: Alert[]
+  today: string; company: string; alerts: Alert[]
   steps: { indent: number; approve: number; receive: number; late: number; inspect: number; low: number }; bills?: Bill[]; to_buy?: Indent[]
   deliveries?: { id: number; number: string; vendor: string; expected_on: string; items: string }[]
-  totals?: {
-    value: number; reserved_value: number; items: number; idle_items: number; idle_value: number; overrides: number
-    months: { month: string; bought: number; used: number }[]
-  }
 }
 export interface Count {
   id: number; number: string; item: ItemRef; system: number; counted: number; difference: number; reason: string
   status: 'pending' | 'authorised' | 'refused'; status_name: string; counted_by: { id: number; name: string }; decided_by: string | null; created_at: string
 }
 export interface ReportInfo { key: string; title: string; note: string; group: string; filters: string[] }
-export type ReportRow = (string | number | null)[]
 /** `sums` holds the total of each column that may be added up, by the place of the column. */
-export interface ReportGroup { value: string; label: string; note: string; count: number; sums: Record<string, number>; rows: ReportRow[] }
+export interface ReportGroup { value: string; label: string; note: string; count: number; sums: Record<string, number> }
 export interface Report {
   title: string; total: number; count: number; page: number; size: number; columns: { label: string; type: 'text' | 'date' | 'qty' | 'money' }[]; groupable: string[]; sums: Record<string, number>
-  group: string; groups: ReportGroup[]; rows: ReportRow[]; links: { row: string | null; cells: Record<string, string> }[]
+  group: string; groups: ReportGroup[]; rows: (string | number | null)[][]; links: { row: string | null; cells: Record<string, string> }[]
 }
 export interface Paged<T> { rows: T[]; total: number; page: number; size: number; to_pay?: number; counts?: Record<string, number> }
 export interface Bought { rate: number; on: string; vendor: { id: number; name: string }; po: { id: number; number: string } }
@@ -160,3 +173,12 @@ export interface Movement {
   usable: number; pending: number; rejected: number; value: number | null; remarks: string; user: string
 }
 export interface Done { id: number; at: string; user: string; action: string; detail: string }
+/** What the home page shows. A part that is missing is not for this person. */
+export interface Dashboard {
+  today: string; hour: number; requests?: { to_buy: number; soon: number }; orders?: { coming: number; late: number; week: number; awaiting: number; month?: number; last_month?: number }
+  vendors?: { id: number; name: string; value: number; orders: number }[]; payments?: { all: number; late: number; late_n: number; week: number; week_n: number; missing: number }
+  quality?: { waiting: number; days: number; approved: number; partial: number; rejected: number }; inward?: { today: number; month: number; to_return: number }; outward?: { today: number; month: number }
+  ready?: { id: number; code: string; name: string; materials: string[] }[]; stock?: { items: number; low: number; value?: number; reserved?: number; idle?: number; idle_items?: number }
+  low?: { id: number; code: string; description: string; uom: string; available: number; min_level: number; on_order: number }[]; months?: { month: string; bought: number; used: number }[]
+  latest: { everyone: boolean; rows: { id: number; at: string; user: string; action: string; detail: string; about: string[] }[] }
+}

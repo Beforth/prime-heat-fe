@@ -1,7 +1,7 @@
 import { type UseQueryResult } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { ApiError, can, useApi, type Item, type Next, type Project, type Stock, type User, type Vendor } from './api'
+import { ApiError, may, useApi, type Item, type Next, type Project, type Stock, type User, type Vendor } from './api'
 import { Button } from './components/ui/button'
 import { Combobox } from './components/ui/combobox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
@@ -13,6 +13,8 @@ import { Field } from './components/ui/label'
 import { toast } from './components/ui/toast'
 import { useUnsaved } from './guard'
 import { cn } from './lib/utils'
+import { NumberInput } from './number-input'
+import { TitleEnd } from './print-list'
 
 // The look of a page, its parts and its rows comes from the befui office-desk screen.
 
@@ -57,11 +59,18 @@ export function Page({ title, note, facts, record, act, fill, children }: { titl
 export const Boxed = React.createContext(false)
 export const useBoxed = () => React.useContext(Boxed)
 /** One subject on a page, in its own box with a title bar, so that it is clear where it starts and ends. */
-export const Part = ({ title, more, children }: { title: string; more?: React.ReactNode; children: React.ReactNode }) => (
-  <section aria-label={title} className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-(--elev-1)">
-    <div className="flex items-center justify-between gap-3 border-b bg-secondary px-4 py-2"><h2 className="text-sm font-semibold tracking-tight">{title}</h2>{more != null && <span className="text-xs text-muted-foreground">{more}</span>}</div>
-    <div className="p-4 [&>ul:only-child]:-my-2"><Boxed value={true}>{children}</Boxed></div>
-  </section>
+export function Part({ title, more, children }: { title: string; more?: React.ReactNode; children: React.ReactNode }) {
+  const [end, setEnd] = React.useState<HTMLElement | null>(null)
+  return (
+    <section aria-label={title} className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-(--elev-1)">
+      <div className="flex items-center justify-between gap-3 border-b bg-secondary px-4 py-2"><h2 className="text-sm font-semibold tracking-tight">{title}</h2><span className="flex items-center gap-2 text-xs text-muted-foreground">{more}<span ref={setEnd} className="empty:hidden" /></span></div>
+      <div className="p-4 [&>ul:only-child]:-my-2"><Boxed value={true}><TitleEnd value={end}>{children}</TitleEnd></Boxed></div>
+    </section>
+  )
+}
+/** A page with its main work on the left and what belongs to it on the right. On a small screen the right side goes below. With `follow` it stays in view while the left side scrolls. */
+export const Columns = ({ side, follow, children }: { side: React.ReactNode; follow?: boolean; children: React.ReactNode }) => (
+  <div className="grid grid-cols-1 items-start gap-4 @4xl/page:grid-cols-[minmax(0,1fr)_18rem] @7xl/page:grid-cols-[minmax(0,1fr)_24rem]"><div className="grid min-w-0 grid-cols-1 gap-4">{children}</div><div className={cn('grid min-w-0 grid-cols-1 gap-4', follow && '@4xl/page:sticky @4xl/page:top-4')}>{side}</div></div>
 )
 export const None = ({ children }: { children: React.ReactNode }) => <p className={cn('px-4 py-6 text-center text-[13px] text-muted-foreground', !useBoxed() && 'rounded-lg border bg-card')}>{children}</p>
 export const Note = ({ tone = 'warning', children }: { tone?: 'warning' | 'success' | 'danger' | 'plain'; children: React.ReactNode }) => (
@@ -69,7 +78,7 @@ export const Note = ({ tone = 'warning', children }: { tone?: 'warning' | 'succe
 )
 export const Facts = ({ rows }: { rows: [string, React.ReactNode][] }) => (
   <dl className={cn('divide-y text-sm', useBoxed() ? '-m-4' : 'overflow-hidden rounded-lg border bg-card')}>
-    {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-4 px-4 py-2"><dt className="text-muted-foreground">{label}</dt><dd className="text-end font-medium">{value || 'Not recorded'}</dd></div>)}
+    {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-4 px-4 py-2 text-[13px]"><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-end font-medium break-words">{value || 'Not recorded'}</dd></div>)}
   </dl>
 )
 export const Row = ({ onClick, title, note, end, endNote, tone, badge }: {
@@ -101,18 +110,18 @@ const STAGES = ['Asked', 'Ordered', 'Inward', 'Quality', 'Outward']
 export function Journey({ next, here, nav }: { next?: Next | null; here: string; nav: Nav }) {
   const { user } = useDesk()
   if (!next) return null
-  const mine = next.role !== '' && can(user, next.role), done = next.stage >= STAGES.length
+  const mine = next.need !== '' && may(user, next.need), done = next.stage >= STAGES.length
   return (
-    <section aria-label="What happens next" className="rounded-lg border bg-card p-4 shadow-(--elev-1) @2xl/page:p-5">
-      <ol className="flex">{STAGES.map((name, i) => { const past = i < next.stage, now = i === next.stage; return (
+    <section aria-label="What happens next" className="rounded-lg border bg-card shadow-(--elev-1)">
+      <ol className="flex px-4 pt-4 pb-3">{STAGES.map((name, i) => { const past = i < next.stage, now = i === next.stage; return (
         <li key={name} aria-current={now ? 'step' : undefined} className="relative flex flex-1 flex-col items-center gap-1.5 text-center">
           {i > 0 && <span aria-hidden className={cn('absolute end-1/2 top-3 h-0.5 w-full', i <= next.stage ? 'bg-success' : 'bg-border')} />}
           <span className={cn('relative z-10 grid size-6.5 place-items-center rounded-full text-xs font-semibold', past ? 'bg-success text-background' : now ? 'bg-primary text-primary-foreground ring-4 ring-primary/20' : 'bg-secondary text-muted-foreground')}>{past ? <CheckIcon aria-label="Done" className="size-3.5" /> : i + 1}</span>
           <span className={cn('text-[13px]', now ? 'font-semibold' : 'text-muted-foreground')}>{name}</span>
         </li>
       ) })}</ol>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-        <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-semibold">{done ? '' : 'Next: '}</span>{next.text}{!done && !mine && ` The ${next.role === 'store' ? 'Store' : next.role === 'quality' ? 'Quality' : 'Purchase'} team does this step.`}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5">
+        <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-semibold">{done ? '' : 'Next: '}</span>{next.text}{!done && !mine && ` The ${next.need.endsWith('ward') ? 'Store' : next.need === 'check_quality' ? 'Quality' : 'Purchase'} team does this step.`}</p>
         {mine && next.link !== here && <Button onClick={() => nav.go(next.link)}>{next.label}</Button>}
       </div>
     </section>
@@ -204,12 +213,12 @@ function typing(e: React.KeyboardEvent<HTMLFormElement>) {
   const field = e.target as HTMLElement
   if (e.ctrlKey || e.metaKey || e.altKey || !e.currentTarget.contains(field)) return
   if (e.key === 'Enter' && field.matches('input:not([type=file]), select, button[role=combobox][data-filled]')) { e.preventDefault(); toNext(field) }
-  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && field.matches('input[type=number]')) {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && field.matches('input[data-number]')) {
     e.preventDefault()
     const cell = field.closest('td')
     for (let row = cell?.parentElement; row;) {
       row = (e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null
-      const same = (row as HTMLTableRowElement | null)?.cells[cell!.cellIndex]?.querySelector<HTMLElement>('input[type=number]')
+      const same = (row as HTMLTableRowElement | null)?.cells[cell!.cellIndex]?.querySelector<HTMLElement>('input[data-number]')
       if (same) { toField(same); break }
     }
   }
@@ -226,6 +235,14 @@ export const SaveBar = ({ of, danger, className, children }: { of: ReturnType<ty
     <span className="flex items-center gap-3"><Button type="submit" loading={of.busy} variant={danger ? 'destructive' : 'primary'}>{children}</Button><span className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:flex">or <Kbd className="w-auto">Ctrl S</Kbd></span></span>
   </div>
 )
+/** The last line of a form that is a whole page. It stays in view while the page scrolls, and `sum` is what the form comes to. */
+export const PageBar = ({ of, sum, children }: { of: ReturnType<typeof useSave>; sum?: React.ReactNode; children: React.ReactNode }) => (
+  <div className="sticky bottom-3 z-20 after:absolute after:inset-x-0 after:top-[calc(100%+1px)] after:h-3 after:bg-ground flex flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-lg border bg-card px-4 py-2.5 shadow-(--elev-2)">
+    <span className="me-auto min-w-0 text-sm">{of.error ? <span role="alert" className="font-medium text-destructive">{of.error}</span> : sum}</span>
+    <span className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:flex"><Kbd className="w-auto">Ctrl S</Kbd> saves</span>
+    <Button type="button" data-skip variant="outline" onClick={() => (history.length > 1 ? history.back() : (location.hash = 'home'))}>Cancel</Button><Button type="submit" loading={of.busy}>{children}</Button>
+  </div>
+)
 
 export type Values = Record<string, string | boolean | File[]>
 export interface FieldSpec {
@@ -235,8 +252,8 @@ export interface FieldSpec {
 }
 
 /** One form for every simple entry: the fields, what the system knows about them, and one button. */
-export function SmartForm({ fields, initial = {}, button, onSubmit, aside, danger, onDirty, start }: {
-  start?: boolean
+export function SmartForm({ fields, initial = {}, button, onSubmit, aside, danger, onDirty, start, title }: {
+  start?: boolean; title?: string
   onDirty?: (dirty: boolean) => void
   fields: FieldSpec[]; initial?: Values; button: string; danger?: boolean; onSubmit: (values: Values) => Promise<unknown>; aside?: (values: Values) => React.ReactNode
 }) {
@@ -252,18 +269,23 @@ export function SmartForm({ fields, initial = {}, button, onSubmit, aside, dange
     if (f.type === 'choice') return <Choice value={value} onChange={set} options={f.options!} />
     if (f.type === 'area') return <Textarea rows={2} value={value} onChange={(e) => set(e.target.value)} />
     if (f.type === 'files') return <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => set([...(e.target.files ?? [])])} className="text-sm file:me-3 file:h-(--control-h) file:rounded-md file:border file:border-solid file:border-input file:bg-transparent file:px-3 file:font-medium" />
-    const number = f.type === 'qty' || f.type === 'money'
-    return <Input type={number ? 'number' : (f.type ?? 'text')} inputMode={number ? 'decimal' : undefined} min={number ? 0 : undefined} step={f.type === 'qty' ? '0.001' : f.type === 'money' ? '0.01' : undefined} autoComplete={f.type === 'password' ? 'new-password' : 'off'} value={value} onChange={(e) => set(e.target.value)} />
+    // A click selects the number that is there, so typing replaces it. The browser clears a selection just after the click, so this waits for that.
+    if (f.type === 'qty' || f.type === 'money') return <NumberInput places={f.type === 'money' ? 2 : 3} value={value} onValue={set} onClick={(e) => { const box = e.currentTarget; setTimeout(() => box.select()) }} />
+    return <Input type={f.type ?? 'text'} autoComplete={f.type === 'password' ? 'new-password' : 'off'} value={value} onChange={(e) => set(e.target.value)} />
   }
-  return (
-    <Form of={it} start={start} onSave={() => onSubmit(Object.fromEntries(shown.map((f) => [f.name, values[f.name]!])))} className="grid items-start gap-4 @4xl/page:grid-cols-2">
+  const inside = (
+    <>
       {shown.map((f) => f.type === 'check'
         ? <Tick key={f.name} checked={!!values[f.name]} onChange={(on) => setValues((old) => ({ ...old, [f.name]: on }))}>{f.label}</Tick>
         : <Field key={f.name} label={f.optional ? `${f.label} (optional)` : f.label} hint={f.hint} error={it.bad[f.name]}>{control(f)}</Field>)}
       {aside && <div className="empty:hidden @4xl/page:col-span-2">{aside(values)}</div>}
-      <SaveBar of={it} danger={danger} className="@4xl/page:col-span-2">{button}</SaveBar>
-    </Form>
+      {!start && <SaveBar of={it} danger={danger} className="@4xl/page:col-span-2">{button}</SaveBar>}
+    </>
   )
+  const values_ = () => onSubmit(Object.fromEntries(shown.map((f) => [f.name, values[f.name]!]))), grid = 'grid items-start gap-4 @4xl/page:grid-cols-2'
+  // With `start` the form is a page of its own, otherwise it stands in a window or a box.
+  return start ? <Form of={it} start onSave={values_} className="grid gap-4"><Part title={title ?? 'Details'}><div className={grid}>{inside}</div></Part><PageBar of={it}>{button}</PageBar></Form>
+    : <Form of={it} onSave={values_} className={grid}>{inside}</Form>
 }
 
 /** Asked before typed work is lost. */

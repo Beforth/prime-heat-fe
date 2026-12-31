@@ -1,11 +1,11 @@
 import * as React from 'react'
 
-import { ApiError, call, queryClient, send, useApi, type Desk, type Role, type User } from './api'
+import { ApiError, call, may, queryClient, send, useApi, type Desk, type Right, type User } from './api'
 import { Avatar } from './components/ui/avatar'
 import { Breadcrumb } from './components/ui/breadcrumb'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, Sheet, SheetContent, SheetTitle } from './components/ui/dialog'
-import { ArrowLeftIcon, BarChartIcon, BoxIcon, ClipboardCheckIcon, ClipboardListIcon, FolderIcon, HelpCircleIcon, HomeIcon, ListChecksIcon, MenuIcon, ReceiptIcon, SendIcon, ShoppingBagIcon, StoreIcon, TagIcon, TruckIcon, UsersIcon } from './components/ui/icons'
+import { ArrowLeftIcon, BarChartIcon, BoxIcon, ClipboardCheckIcon, ClipboardListIcon, FolderIcon, HelpCircleIcon, HomeIcon, ListChecksIcon, MenuIcon, ReceiptIcon, SendIcon, ShieldCheckIcon, ShoppingBagIcon, StoreIcon, TagIcon, TruckIcon, UsersIcon } from './components/ui/icons'
 import { Input } from './components/ui/input'
 import { Field } from './components/ui/label'
 import { ShortcutsDialog } from './components/ui/shortcuts-dialog'
@@ -16,12 +16,14 @@ import { Logo, Menu, QuickNew, Bell, KEYS, Search, Sidebar, leaves, useKeys, use
 import { allSaved, leave, stay, useAddress, useLeaving } from './guard'
 import { cn } from './lib/utils'
 import { forgetLists } from './listing'
-import { Bills, Counts, Expected, Help, Home, Indents, InwardList, Items, Orders, OutwardList, Projects, Quality, Users, Vendors } from './lists'
+import { Bills, Counts, Expected, Help, Indents, InwardList, Items, Orders, OutwardList, Projects, Quality, Vendors } from './lists'
 import { AskLeave, DeskContext, Page, SmartForm, Tabs, Tick, type Crumb, type DeskState, type Nav } from './parts'
 import { Paper } from './papers'
 import { GrnPage, IndentPage, ItemPage, OrderPage } from './records'
 import { Rates, VendorPage } from './rates'
-import { ReportPage, ReportPrint, Reports } from './reports'
+import { Home } from './home'
+import { ReportPage, Reports } from './reports'
+import { GroupPage, Groups, UserPage, Users } from './users'
 
 export default function App() {
   const session = useApi<User | null>('accounts/session/'), [was, setWas] = React.useState<User>()
@@ -54,23 +56,24 @@ function SignIn({ again }: { again?: User }) {
   )
 }
 
-const EVERYONE: Role[] = ['purchase', 'store', 'quality', 'management']
 type Draw = (nav: Nav, a: string, b: string) => React.ReactNode
-/** Every page: who may open it and what it shows. The super admin may open all of them. The address is #page or #page:id. */
-const PAGES: Record<string, { roles: Role[]; draw: Draw }> = {
-  home: { roles: EVERYONE, draw: (nav) => <Home nav={nav} /> }, help: { roles: EVERYONE, draw: () => <Help /> },
-  items: { roles: EVERYONE, draw: (nav) => <Items nav={nav} /> }, item: { roles: EVERYONE, draw: (nav, a, b) => <ItemPage key={a} id={+a} nav={nav} jump={b === 'rates'} /> },
-  counts: { roles: ['purchase', 'store', 'management'], draw: (nav) => <Counts nav={nav} /> },
-  indents: { roles: ['purchase', 'store', 'management'], draw: (nav) => <Indents nav={nav} /> }, indent: { roles: ['purchase', 'store', 'management'], draw: (nav, a) => <IndentPage key={a} id={+a} nav={nav} /> },
-  orders: { roles: EVERYONE, draw: (nav) => <Orders nav={nav} /> }, order: { roles: EVERYONE, draw: (nav, a) => <OrderPage key={a} id={+a} nav={nav} /> },
-  quality: { roles: ['quality'], draw: (nav) => <Quality nav={nav} /> }, inward: { roles: EVERYONE, draw: (nav) => <InwardList nav={nav} /> }, outward: { roles: ['purchase', 'store', 'management'], draw: (nav) => <OutwardList nav={nav} /> }, grn: { roles: EVERYONE, draw: (nav, a) => <GrnPage key={a} id={+a} nav={nav} /> },
-  paper: { roles: EVERYONE, draw: (_, a, b) => (a === 'report' ? <ReportPrint key={b} id={b} /> : <Paper key={`${a}${b}`} kind={a} id={+b} />) }, receive: { roles: ['store'], draw: (_, a) => <Receive key={a} id={+a} /> },
-  bills: { roles: ['purchase', 'management'], draw: () => <Bills /> }, vendors: { roles: ['purchase', 'management'], draw: () => <Vendors /> }, vendor: { roles: ['purchase', 'management'], draw: (nav, a) => <VendorPage key={a} id={+a} nav={nav} /> }, rates: { roles: ['purchase', 'management'], draw: () => <Rates /> },
-  reports: { roles: EVERYONE, draw: (nav) => <Reports nav={nav} /> }, report: { roles: EVERYONE, draw: (nav, a) => <ReportPage key={a} id={a} nav={nav} /> },
-  projects: { roles: ['purchase'], draw: () => <Projects /> }, users: { roles: [], draw: () => <Users /> },
-  'new:indent': { roles: ['purchase'], draw: (_, a) => <NewIndent key={a} item={a} /> }, 'new:order': { roles: ['purchase'], draw: (nav, a) => <NewOrder key={a} pick={a} nav={nav} /> },
-  'new:inward': { roles: ['store'], draw: (nav) => <Expected nav={nav} /> }, 'new:issue': { roles: ['store'], draw: (_, a, b) => <Outward key={`issue${a}${b}`} item={a} project={b} /> },
-  'new:return': { roles: ['store'], draw: () => <StoreForm key="return" kind="return" /> }, 'new:count': { roles: ['store'], draw: () => <StoreForm key="count" kind="count" /> },
+/** Every page: the permissions that open it, any one of them is enough, and what it shows. No permission means everybody. The address is #page or #page:id. */
+const PAGES: Record<string, { needs: Right[]; draw: Draw }> = {
+  home: { needs: [], draw: (nav) => <Home nav={nav} /> }, help: { needs: [], draw: () => <Help /> },
+  items: { needs: ['view_stock'], draw: (nav) => <Items nav={nav} /> }, item: { needs: ['view_stock'], draw: (nav, a, b) => <ItemPage key={a} id={+a} nav={nav} jump={b === 'rates'} /> },
+  counts: { needs: ['view_counts'], draw: (nav) => <Counts nav={nav} /> },
+  indents: { needs: ['view_requests'], draw: (nav) => <Indents nav={nav} /> }, indent: { needs: ['view_requests'], draw: (nav, a) => <IndentPage key={a} id={+a} nav={nav} /> },
+  orders: { needs: ['view_orders'], draw: (nav) => <Orders nav={nav} /> }, order: { needs: ['view_orders', 'view_inward'], draw: (nav, a) => <OrderPage key={a} id={+a} nav={nav} /> },
+  quality: { needs: ['check_quality'], draw: (nav) => <Quality nav={nav} /> }, inward: { needs: ['view_inward'], draw: (nav) => <InwardList nav={nav} /> }, outward: { needs: ['view_outward'], draw: (nav) => <OutwardList nav={nav} /> }, grn: { needs: ['view_inward'], draw: (nav, a) => <GrnPage key={a} id={+a} nav={nav} /> },
+  paper: { needs: [], draw: (_, a, b) => <Paper key={`${a}${b}`} kind={a} id={b} /> }, receive: { needs: ['make_inward'], draw: (_, a) => <Receive key={a} id={+a} /> },
+  bills: { needs: ['view_payments'], draw: () => <Bills /> }, vendors: { needs: ['view_vendors'], draw: () => <Vendors /> }, vendor: { needs: ['view_vendors'], draw: (nav, a) => <VendorPage key={a} id={+a} nav={nav} /> }, rates: { needs: ['view_prices'], draw: () => <Rates /> },
+  reports: { needs: ['view_reports'], draw: (nav) => <Reports nav={nav} /> }, report: { needs: ['view_reports'], draw: (nav, a) => <ReportPage key={a} id={a} nav={nav} /> },
+  projects: { needs: ['edit_projects'], draw: () => <Projects /> }, users: { needs: ['manage_users'], draw: (nav) => <Users nav={nav} /> }, groups: { needs: ['manage_users'], draw: (nav) => <Groups nav={nav} /> },
+  user: { needs: ['manage_users'], draw: (_, a) => <UserPage key={a} id={+a} /> }, 'new:user': { needs: ['manage_users'], draw: () => <UserPage key="new" /> },
+  group: { needs: ['manage_users'], draw: (nav, a) => <GroupPage key={a} id={+a} nav={nav} /> }, 'new:group': { needs: ['manage_users'], draw: (nav) => <GroupPage key="new" nav={nav} /> },
+  'new:indent': { needs: ['make_requests'], draw: (_, a) => <NewIndent key={a} item={a} /> }, 'new:order': { needs: ['make_orders'], draw: (nav, a) => <NewOrder key={a} pick={a} nav={nav} /> },
+  'new:inward': { needs: ['make_inward'], draw: (nav) => <Expected nav={nav} /> }, 'new:issue': { needs: ['make_outward'], draw: (_, a, b) => <Outward key={`issue${a}${b}`} item={a} project={b} /> },
+  'new:return': { needs: ['make_outward'], draw: () => <StoreForm key="return" kind="return" /> }, 'new:count': { needs: ['make_counts'], draw: () => <StoreForm key="count" kind="count" /> },
 }
 const MENU: Entry[] = [
   { id: 'home', label: 'Home', icon: <HomeIcon /> },
@@ -89,7 +92,7 @@ const MENU: Entry[] = [
   ] },
   { id: 'quality', label: 'Quality check', icon: <ClipboardCheckIcon />, count: (d) => d.steps.inspect },
   { id: 'reports', label: 'Reports', icon: <BarChartIcon />, also: ['report'] },
-  { label: 'Settings', items: [{ id: 'projects', label: 'Projects', icon: <FolderIcon /> }, { id: 'users', label: 'Users', icon: <UsersIcon /> }] },
+  { label: 'Settings', items: [{ id: 'projects', label: 'Projects', icon: <FolderIcon /> }, { id: 'users', label: 'Users', icon: <UsersIcon />, also: ['user', 'new:user'] }, { id: 'groups', label: 'Permission groups', icon: <ShieldCheckIcon />, also: ['group', 'new:group'] }] },
 ]
 const split = (id: string): [string, string, string] => { const [x = '', y = '', a = '', b = ''] = id.split(':'); return x === 'new' ? [`new:${y}`, a, b] : [x, y, a] }
 
@@ -97,7 +100,7 @@ function Workspace({ user }: { user: User }) {
   const at = useAddress(), leaving = useLeaving(), [adding, setAdding] = React.useState(false)
   const desk = useApi<Desk>('desk/').data, [drawer, setDrawer] = React.useState(false), sheet = React.useRef<HTMLElement>(null)
   const [rail, setRail] = useKept('menu-small', false), [hints, setHints] = useKept('page-hints', true), [recent, setRecent] = useKept<Recent[]>(`recent-${user.id}`, []), [crumb, setCrumb] = React.useState<Crumb>()
-  const allowed = (key: string) => key in PAGES && (user.role === 'admin' || PAGES[key]!.roles.includes(user.role))
+  const allowed = (key: string) => key in PAGES && (!PAGES[key]!.needs.length || PAGES[key]!.needs.some((x) => may(user, x)))
   const [asked, a, b] = split(at), key = allowed(asked) ? asked : 'home'
   const nav = React.useMemo<Nav>(() => ({ go: (id) => { location.hash = id } }), [])
   const visit = React.useEffectEvent((page: Crumb) => { const [name, id] = at.split(':'); setRecent([{ ...page, at: `${name}:${id}` }, ...recent.filter((r) => r.at !== `${name}:${id}`)].slice(0, 8)) })
@@ -105,7 +108,7 @@ function Workspace({ user }: { user: User }) {
   React.useEffect(() => { if (record) visit(record) }, [record])
   const state = React.useMemo<DeskState>(() => ({ user, hints, finish: (to) => { allSaved(); forgetLists(); location.replace(`#${to}`) }, open: (page, isRecord) => { setCrumb(page); setRecord(isRecord ? page : undefined) } }), [user, hints])
   const menu = MENU.map((e) => ('items' in e ? { ...e, items: e.items.filter((m) => allowed(m.id)) } : e)).filter((e) => ('items' in e ? e.items.length : allowed(e.id)))
-  const all = leaves(menu), belongs = key === 'paper' ? a : key, here = key === 'help' ? undefined : all.find((m) => m.id === key || m.views?.some(([id]) => id === key)) ?? all.find((m) => m.also?.includes(belongs)), views = here?.views?.filter(([id]) => allowed(id)), view = views?.find(([id]) => id === key)
+  const all = leaves(menu), belongs = key !== 'paper' ? key : a === 'list' ? b : ({ return: 'grn', bill: 'grn', payment: 'grn', slip: 'new:issue' } as Record<string, string>)[a] ?? a, here = key === 'help' ? undefined : all.find((m) => m.id === key || m.views?.some(([id]) => id === key)) ?? all.find((m) => m.id === belongs || m.also?.includes(belongs)), views = here?.views?.filter(([id]) => allowed(id)), view = views?.find(([id]) => id === key)
   const top = here?.id === key || !!view, group = menu.find((e) => 'items' in e && e.items.includes(here!))
   React.useEffect(() => { sheet.current?.scrollTo(0, 0); setDrawer(false) }, [at])
   const title = top ? (view && view[0] !== here!.id ? view[1] : here!.label) : crumb?.label ?? here?.label ?? 'Help'
@@ -127,7 +130,7 @@ function Workspace({ user }: { user: User }) {
             <Search menu={menu} allowed={allowed} nav={nav} recent={recent} /><QuickNew allowed={allowed} nav={nav} open={adding} onOpen={setAdding} />
             <Bell alerts={desk?.alerts ?? []} nav={nav} /><Button variant="ghost" size="icon" asChild><a href="#help" aria-label="Help" title="Help"><HelpCircleIcon /></a></Button><ThemeToggle className="size-(--control-h) rounded-md" /><Account user={user} hints={hints} onHints={setHints} />
           </header>
-          <main ref={sheet} tabIndex={0} className="@container/page flex min-h-0 flex-1 flex-col overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+          <main ref={sheet} tabIndex={0} className="@container/page relative flex min-h-0 flex-1 flex-col overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
             <Tabs value={view && views!.length > 1 ? <nav aria-label={here!.label} className="flex flex-wrap gap-1">{views!.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={id === key ? 'page' : undefined} className={cn('rounded-md px-3 py-1 text-base font-semibold tracking-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', id === key ? 'bg-card text-accent-foreground shadow-(--elev-1)' : 'text-muted-foreground hover:bg-foreground/6')}>{label}</a>)}</nav> : null}>
               {PAGES[key]!.draw(nav, a, b)}
             </Tabs>
@@ -146,7 +149,7 @@ function Account({ user, hints, onHints }: { user: User; hints: boolean; onHints
     <>
       <button type="button" aria-label={`${user.name}, account`} onClick={() => setOpen(true)} className="ms-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Avatar name={user.name} size="sm" /></button>
       <Dialog open={open} onOpenChange={setOpen}><DialogContent>
-        <DialogTitle>{user.name}</DialogTitle><DialogDescription>{user.username}, {user.role_name}</DialogDescription>
+        <DialogTitle>{user.name}</DialogTitle><DialogDescription>{user.username}, {user.title}</DialogDescription>
         <Tick checked={hints} onChange={onHints}>Explain each page in a line under its title</Tick>
         <SmartForm button="Change password" fields={[{ name: 'current', label: 'Current password', type: 'password' }, { name: 'new', label: 'New password', type: 'password', hint: 'At least 8 characters.' }]} onSubmit={async (v) => { await send('POST', 'accounts/password/', v); setOpen(false); toast.success('Password changed') }} />
         <Button variant="outline" onClick={async () => { await call('POST', 'accounts/logout/').catch(() => {}); location.reload() }}>Sign out</Button>

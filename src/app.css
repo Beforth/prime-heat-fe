@@ -24,7 +24,3 @@ html {
     --control-h-sm: 26px;
   }
 }
-
-/* Numbers are typed, never stepped, so the little up and down buttons are not needed. */
-input[type='number'] { appearance: textfield; }
-input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }

@@ -65,7 +65,7 @@ export const Sidebar = ({ rail, onRail, ...menu }: React.ComponentProps<typeof M
 
 // ---------------------------------------------------------------- search
 
-const ACTIONS: [string, string][] = [['new:indent', 'Buy material'], ['new:order', 'Make an order'], ['new:inward', 'New inward'], ['new:issue', 'New outward'], ['new:return', 'Return from a project'], ['new:count', 'Count an item']]
+const ACTIONS: [string, string][] = [['new:indent', 'Buy material'], ['new:order', 'Make an order'], ['new:inward', 'New inward'], ['new:issue', 'New outward'], ['new:return', 'Return from a project'], ['new:count', 'Count an item'], ['new:user', 'New user'], ['new:group', 'New permission group']]
 export interface Recent extends Crumb { at: string }
 interface Hit { kind: string; link: string; label: string; note: string }
 interface Row { to: string; label: string; note?: string }
@@ -136,7 +136,7 @@ export function Bell({ alerts, nav }: { alerts: Desk['alerts']; nav: Nav }) {
 // ---------------------------------------------------------------- keys
 
 export const KEYS: ShortcutGroup[] = [
-  { title: 'Anywhere', items: [{ keys: ['Ctrl', 'K'], label: 'Search' }, { keys: ['N'], label: 'New entry' }, { keys: ['Esc'], label: 'Close, or go back' }, { keys: ['?'], label: 'This list' }] },
+  { title: 'Anywhere', items: [{ keys: ['Ctrl', 'K'], label: 'Search' }, { keys: ['N'], label: 'New entry' }, { keys: ['Ctrl', 'P'], label: 'Print this page' }, { keys: ['Esc'], label: 'Close, or go back' }, { keys: ['?'], label: 'This list' }] },
   { title: 'In a list', items: [{ keys: ['/'], label: 'Search in the list' }, { keys: ['↓', '↑'], label: 'Next or previous row' }, { keys: ['Enter'], label: 'Open the row' }, { keys: ['PgDn', 'PgUp'], label: 'Next or previous page' }, { keys: ['Space'], label: 'Tick the row' }] },
   { title: 'In a form', items: [{ keys: ['Enter'], label: 'Next field' }, { keys: ['↓', '↑'], label: 'Same field, next row' }, { keys: ['Ctrl', 'S'], label: 'Save' }, { keys: ['Esc'], label: 'Leave the field' }] },
 ]
@@ -149,6 +149,12 @@ export function useKeys({ back, onNew }: { back?: () => void; onNew: () => void 
       const forms = (over ?? main)?.querySelectorAll('form') ?? [], form = at.closest('form') ?? (forms.length === 1 ? forms[0] : null)
       return (form as HTMLFormElement | null)?.requestSubmit()
     }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+      // The paper of this page. The browser would print the screen.
+      const print = over ? undefined : [...(main?.querySelectorAll<HTMLElement>('[data-print]') ?? [])].find((x) => x.offsetParent)
+      if (print) { e.preventDefault(); print.click() }
+      return
+    }
     if (e.defaultPrevented || over || e.ctrlKey || e.metaKey || e.altKey) return
     const typing = at.matches('input:not([type=checkbox]), textarea, select')
     if (e.key === 'Escape') return typing ? void ((at as HTMLInputElement).type === 'search' && (at as HTMLInputElement).value ? 0 : at.blur()) : back?.()
@@ -158,6 +164,4 @@ export function useKeys({ back, onNew }: { back?: () => void; onNew: () => void 
     else if (e.key === 'ArrowDown' && (at === document.body || at === main)) { const row = main?.querySelector<HTMLElement>('tr[tabindex="0"]'); if (row) { e.preventDefault(); row.focus() } }
   })
   React.useEffect(() => { addEventListener('keydown', press); return () => removeEventListener('keydown', press) }, [])
-  // The wheel would change the number in the open field. It scrolls the page instead.
-  React.useEffect(() => { const wheel = (e: WheelEvent) => { if (e.target === document.activeElement && (e.target as HTMLElement).matches('input[type=number]')) (e.target as HTMLElement).blur() }; addEventListener('wheel', wheel, { passive: true }); return () => removeEventListener('wheel', wheel) }, [])
 }

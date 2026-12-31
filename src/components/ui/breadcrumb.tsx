@@ -14,7 +14,7 @@ export function Breadcrumb({
       {items.map((item, i) => {
         const last = i === items.length - 1;
         return (
-          <React.Fragment key={item.label}>
+          <React.Fragment key={i}>
             {item.href && !last ? (
               <a href={item.href} className="text-muted-foreground transition-colors hover:text-foreground">
                 {item.label}

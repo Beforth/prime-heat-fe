@@ -15,7 +15,7 @@ export interface ComboboxOption {
 }
 
 const trigger =
-  'flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-1 text-left text-sm outline-none transition-[border,box-shadow] hover:border-muted-foreground/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/15 data-[state=open]:border-ring data-[state=open]:ring-3 data-[state=open]:ring-ring/15';
+  'flex min-h-(--control-h) w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-0.5 text-left text-sm outline-none transition-[border,box-shadow] hover:border-muted-foreground/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/15 data-[state=open]:border-ring data-[state=open]:ring-3 data-[state=open]:ring-ring/15';
 
 interface CommonProps {
   options: ComboboxOption[];

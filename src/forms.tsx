@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { call, send, useApi, type Desk, type Grn, type Indent, type ItemDetail, type ItemRate, type ItemRef, type Order, type OrderDetail, type Plan, type Count } from './api'
+import { call, may, send, useApi, type Desk, type Grn, type Indent, type Item, type ItemDetail, type ItemRate, type ItemRef, type Order, type OrderDetail, type Plan, type Count } from './api'
 import { Button } from './components/ui/button'
 import { plural } from './components/ui/format'
 import { XIcon } from './components/ui/icons'
@@ -10,7 +10,8 @@ import { Field } from './components/ui/label'
 import { TableRow } from './components/ui/table'
 import { toast } from './components/ui/toast'
 import { Dash, EntryCell, EntryItem, EntryNumber, EntryTable, Pair } from './listing'
-import { Form, ItemPicker, Load, None, Note, Page, Part, ProjectPicker, SaveBar, SmartForm, StockBar, Tick, VendorPicker, formatDay, link, money, n, sum, toField, today, useDesk, useItems, useSave, type Nav, type Values } from './parts'
+import { NumberInput } from './number-input'
+import { Form, ItemPicker, Load, None, Note, Page, Part, ProjectPicker, PageBar, Columns, SmartForm, StockBar, Tick, VendorPicker, formatDay, link, money, n, sum, toField, today, useDesk, useItems, useSave, type Nav, type Values } from './parts'
 import { cn } from './lib/utils'
 import { Change, RateHint, rate } from './rates'
 
@@ -34,24 +35,32 @@ export function NewIndent({ item: first = '' }: { item?: string }) {
   }
   return (
     <Page title="Buy material" note="Fill in what you need. The system checks your stock first, so you only buy what is missing. This request is called an indent.">
-      <Form of={it} start onSave={submit} className="grid gap-4"><div className="grid items-start gap-4 @lg/page:grid-cols-2 @5xl/page:grid-cols-4">
-        <Field label="Item" error={it.bad.item} className="@lg/page:col-span-2"><ItemPicker value={item} onChange={setItem} /></Field>
-        <Field label="For" error={it.bad.project}><ProjectPicker general value={project} onChange={setProject} /></Field>
-        <Field label={`Quantity${u && `, ${u}`}`} error={it.bad.quantity}><Input type="number" inputMode="decimal" min={0} step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-        <Field label="Required by (optional)" error={it.bad.required_by}><Input type="date" value={by} onChange={(e) => setBy(e.target.value)} /></Field>
-        <Field label="Remarks (optional)"><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field>
-      </div>
-      {item && <RateHint item={Number(item)} />}
-      {check.isError && ready && <Note tone="danger">{check.error.message}</Note>}
-      {plan && <section aria-live="polite" className="grid gap-4">
-        {plan.warn && <Note><p className="font-semibold">This material is already here or on order</p><p className="mt-0.5">{n(plan.available)} {u} is free in stock{plan.on_order > 0 && <>, and {n(plan.on_order)} {u} is coming on {plan.orders.map((o) => o.number).join(', ')}</>}.</p></Note>}
-        {!general && !anyway && <Split plan={plan} u={u} total={Number(quantity)} />}
-        {plan.warn && !general && <Tick checked={anyway} onChange={setAnyway}>Buy the full {n(Number(quantity))} {u} anyway</Tick>}
-        {needsWhy && <Field label="Why buy more?" error={it.bad.override_reason} hint="Management sees this in the warnings report."><Textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></Field>}
-      </section>}
-      <SaveBar of={it}>{!plan ? 'Save' : buy ? `Save, ${n(buy)} ${u} to buy` : 'Save, nothing to buy'}</SaveBar></Form>
+      <Form of={it} start onSave={submit} className="grid gap-4"><Columns side={<StockSide item={picked} />}>
+        <Part title="What you need"><div className="grid items-start gap-4 @lg/page:grid-cols-2">
+          <Field label="Item" error={it.bad.item} className="@lg/page:col-span-2"><ItemPicker value={item} onChange={setItem} /></Field>
+          <Field label="For" error={it.bad.project}><ProjectPicker general value={project} onChange={setProject} /></Field>
+          <Field label={`Quantity${u && `, ${u}`}`} error={it.bad.quantity}><NumberInput value={quantity} onValue={setQuantity} /></Field>
+          <Field label="Required by (optional)" error={it.bad.required_by}><Input type="date" value={by} onChange={(e) => setBy(e.target.value)} /></Field>
+          <Field label="Remarks (optional)"><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field>
+        </div></Part>
+        <Part title="What will happen">{check.isError && ready ? <Note tone="danger">{check.error.message}</Note> : !plan ? <p className="text-[13px] text-muted-foreground">{filled ? 'Checking the stock' : 'Fill in the item, who it is for and the quantity. Then you see here how much stock covers and how much has to be bought.'}</p> : <div aria-live="polite" className="grid gap-4">
+          {plan.warn && <Note><p className="font-semibold">This material is already here or on order</p><p className="mt-0.5">{n(plan.available)} {u} is free in stock{plan.on_order > 0 && <>, and {n(plan.on_order)} {u} is coming on {plan.orders.map((o) => o.number).join(', ')}</>}.</p></Note>}
+          {!general && !anyway && <Split plan={plan} u={u} total={Number(quantity)} />}
+          {plan.warn && !general && <Tick checked={anyway} onChange={setAnyway}>Buy the full {n(Number(quantity))} {u} anyway</Tick>}
+          {needsWhy && <Field label="Why buy more?" error={it.bad.override_reason} hint="Management sees this in the warnings report."><Textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></Field>}</div>}</Part>
+        </Columns>
+        <PageBar of={it} sum={plan && <span><b className="font-semibold">{n(buy)} {u}</b> to buy{!general && !anyway && plan.from_stock > 0 && `, ${n(plan.from_stock)} ${u} from stock`}</span>}>{!plan ? 'Save request' : buy ? `Save, ${n(buy)} ${u} to buy` : 'Save, nothing to buy'}</PageBar></Form>
     </Page>
   )
+}
+/** What is known about the picked item, beside the form that asks for it. */
+function StockSide({ item: i }: { item?: Item }) {
+  const { user } = useDesk()
+  return <Part title={i ? 'This item now' : 'Stock'}>{!i ? <p className="text-[13px] text-muted-foreground">Pick an item to see what is in stock, reserved and on order.</p> : <>
+    <p className="text-sm font-medium">{i.description}</p><p className="text-xs text-muted-foreground">{i.code}{i.specification && `, ${i.specification}`}</p>
+    <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">{n(i.available)}<span className="ms-1.5 text-sm font-normal text-muted-foreground">{i.uom} free</span></p>
+    <dl className="mt-3 grid gap-1.5 border-t pt-3 text-[13px]">{([['In stock', i.usable], ['Reserved for projects', i.reserved], ['On order', i.on_order], ['Waiting for quality', i.pending], ['Minimum', i.min_level]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium tabular-nums">{value ? `${n(value)} ${i.uom}` : <Dash />}</dd></div>)}</dl>
+    {may(user, 'view_prices') && <div className="mt-3 border-t pt-3 empty:hidden"><RateHint item={i.id} /></div>}</>}</Part>
 }
 function Split({ plan, u, total }: { plan: Plan; u: string; total: number }) {
   const parts = [['Reserve from stock', plan.from_stock, 'bg-primary'], ['Already on order', plan.from_order, 'bg-primary/35'], ['Buy', plan.to_buy, 'bg-warning']] as const
@@ -79,23 +88,23 @@ function OrderForm({ open, pick, nav }: { open: Indent[]; pick?: string; nav: Na
   return (
     <Page title="Make an order" note="Pick the vendor, then type the rate of each material you want to order. Only material that stock does not cover is listed here.">
       {open.length === 0 ? <None>Nothing is waiting to be ordered. Start with <button type="button" className={link} onClick={() => nav.go('new:indent')}>Buy material</button>.</None> : <Form of={it} start onSave={submit} className="grid gap-4">
-        <div className="grid items-start gap-4 @lg/page:grid-cols-2 @5xl/page:grid-cols-4"><Field label="Vendor" error={it.bad.vendor}><VendorPicker value={vendor} onChange={setVendor} /></Field><Field label="Expected delivery" error={it.bad.expected_on}><Input type="date" min={today()} value={by} onChange={(e) => setBy(e.target.value)} /></Field><Field label="Remarks (optional)" className="@lg/page:col-span-2"><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field></div>
+        <Part title="Order"><div className="grid items-start gap-4 @lg/page:grid-cols-2 @4xl/page:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]"><Field label="Vendor" error={it.bad.vendor}><VendorPicker value={vendor} onChange={setVendor} /></Field><Field label="Expected delivery" error={it.bad.expected_on}><Input type="date" min={today()} value={by} onChange={(e) => setBy(e.target.value)} /></Field><Field label="Remarks (optional)" className="@lg/page:col-span-2 @4xl/page:col-span-1"><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field></div></Part>
         <Part title="What to order" more={`${chosen.length} of ${open.length} picked`}><EntryTable heads={[{ label: <input type="checkbox" data-skip aria-label="Pick everything" checked={chosen.length === open.length} onChange={(e) => tick(open, e.target.checked)} className="block size-4 accent-(--primary)" /> }, { label: 'Material' }, { label: 'For', wide: true }, { label: 'Needed by', wide: true }, { label: 'To buy', end: true, wide: true }, { label: 'Last rate', end: true, wide: true }, { label: 'Quantity', end: true }, { label: 'Rate, ₹', end: true }, { label: 'Amount', end: true, wide: true }]}>
           {open.map((i) => { const r = rows[i.id], u = i.item.uom, past = rates?.find((x) => x.id === i.item.id), own = past?.vendors.find((v) => String(v.id) === vendor), last = own?.last ?? past?.last?.rate, best = past?.vendors[0], gap = last && Number(r?.rate) ? Math.round(((Number(r!.rate) - last) / last) * 1000) / 10 : null; return <React.Fragment key={i.id}>
             <TableRow className={cn('hover:bg-transparent', r && 'bg-accent/50 hover:bg-accent/50')}>
               <EntryCell><input type="checkbox" data-skip aria-label={`Order ${i.item.description} for ${i.number}`} checked={!!r} onChange={(e) => tick([i], e.target.checked)} className="block size-4 accent-(--primary)" /></EntryCell>
               <EntryCell><EntryItem title={i.item.description} note={`${i.item.code}, ${i.number}`} small={`${n(i.to_buy)} ${u} to buy`} /></EntryCell>
               <EntryCell wide>{i.project?.code ?? 'General stock'}</EntryCell><EntryCell wide>{i.required_by ? formatDay(i.required_by) : <Dash />}</EntryCell><EntryCell wide end>{n(i.to_buy)} {u}</EntryCell>
-              <EntryCell wide end>{last == null ? <Dash /> : <Pair top={<span className="inline-flex items-center gap-2">{gap != null && Math.abs(gap) >= 0.5 && <Change of={gap} />}{rate(last)}</span>} note={best && best.last < last ? `${rate(best.last)} at ${best.name}` : own ? 'From this vendor' : past!.last!.vendor.name} />}</EntryCell>
-              <EntryCell end><EntryNumber label={`Quantity of ${i.item.description}`} unit={u} className="w-16 @2xl/page:w-24" value={r ? r.quantity : String(i.to_buy)} error={it.bad[`quantity${i.id}`]} onChange={(e) => set(i, { quantity: e.target.value })} /></EntryCell>
-              <EntryCell end><EntryNumber label={`Rate of ${i.item.description}`} className="w-16 @2xl/page:w-24" step="0.01" value={r?.rate ?? ''} error={it.bad[`rate${i.id}`]} onChange={(e) => set(i, { rate: e.target.value })} /></EntryCell>
+              <EntryCell wide end>{last == null ? <Dash /> : <Pair end top={<span className="inline-flex items-center gap-2">{gap != null && Math.abs(gap) >= 0.5 && <Change of={gap} />}{rate(last)}</span>} note={best && best.last < last ? `${rate(best.last)} at ${best.name}` : own ? 'From this vendor' : past!.last!.vendor.name} />}</EntryCell>
+              <EntryCell end><EntryNumber label={`Quantity of ${i.item.description}`} unit={u} className="w-16 px-2 @2xl/page:w-24" value={r ? r.quantity : String(i.to_buy)} error={it.bad[`quantity${i.id}`]} onValue={(quantity) => set(i, { quantity })} /></EntryCell>
+              <EntryCell end><EntryNumber label={`Rate of ${i.item.description}`} className="w-20 px-1.5 @2xl/page:w-30 @2xl/page:px-2" places={2} value={r?.rate ?? ''} error={it.bad[`rate${i.id}`]} onValue={(rate) => set(i, { rate })} /></EntryCell>
               <EntryCell wide end className="font-semibold">{r && Number(r.rate) > 0 ? money(Number(r.quantity) * Number(r.rate)) : <Dash />}</EntryCell>
             </TableRow>
             {r && Number(r.quantity) > i.to_buy && <TableRow className="bg-accent/50 hover:bg-accent/50"><EntryCell colSpan={9}><Field label={`Why ${n(Number(r.quantity) - i.to_buy)} ${u} more than needed?`} error={it.bad[`why${i.id}`]} className="ms-auto max-w-xl"><Input value={r.excess_reason} onChange={(e) => set(i, { excess_reason: e.target.value })} /></Field></EntryCell></TableRow>}
           </React.Fragment> })}
           <TableRow className="hover:bg-transparent"><EntryCell colSpan={9}><span className="flex justify-between gap-3 text-sm font-semibold"><span className="text-destructive">{it.bad.lines ?? <span className="text-foreground">Total</span>}</span><span className="tabular-nums">{money(total)}</span></span></EntryCell></TableRow>
         </EntryTable></Part>
-        <SaveBar of={it}>Save order</SaveBar></Form>}
+        <PageBar of={it} sum={chosen.length > 0 && <span>{plural(chosen.length, 'material')}, <b className="font-semibold tabular-nums">{money(total)}</b></span>}>Save order</PageBar></Form>}
     </Page>
   )
 }
@@ -108,7 +117,7 @@ function ReceiveForm({ o }: { o: OrderDetail }) {
     ...(!due.some(some) && { lines: 'Enter how much arrived of at least one material.' }), ...Object.fromEntries(due.filter((l) => Number(got[l.id]) > l.due).map((l) => [`got${l.id}`, `Only ${n(l.due)} ${l.item.uom} is still due.`])),
     ...(!f.received_on && { received_on: 'Pick the date it arrived.' }), ...(!f.challan_no.trim() && !f.invoice_no.trim() && { challan_no: 'Enter the challan number or the invoice number.' }),
     ...(f.invoice_no.trim() && !f.invoice_date && { invoice_date: 'Enter the date on the invoice.' }), ...(f.invoice_no.trim() && !Number(f.invoice_amount) && { invoice_amount: 'Enter the amount on the invoice.' }) })
-  const input = (name: keyof typeof f, label: string, type = 'text') => <Field label={label} error={it.bad[name]}><Input type={type} step={type === 'number' ? '0.01' : undefined} min={type === 'number' ? 0 : undefined} max={name === 'received_on' ? today() : undefined} value={f[name]} onChange={(e) => setF({ ...f, [name]: e.target.value })} /></Field>
+  const input = (name: keyof typeof f, label: string, type = 'text') => <Field label={label} error={it.bad[name]}><Input type={type} max={name === 'received_on' ? today() : undefined} value={f[name]} onChange={(e) => setF({ ...f, [name]: e.target.value })} /></Field>
   const submit = async () => {
     const made = await send<Grn>('POST', 'grns/', { po: o.id, ...f, challan_date: f.challan_date || null, invoice_date: f.invoice_date || null, invoice_amount: f.invoice_amount || 0, lines: due.filter(some).map((l) => ({ po_line: l.id, quantity: got[l.id] })) })
     toast.success(`Inward saved as ${made.number}`); finish(`grn:${made.id}`)
@@ -118,11 +127,11 @@ function ReceiveForm({ o }: { o: OrderDetail }) {
       {due.length === 0 ? <None>Everything on this order has been received.</None> : <Form of={it} start onSave={submit} className="grid gap-4">
         <Part title="What arrived" more={<Button type="button" variant="outline" size="xs" onClick={() => setGot(Object.fromEntries(due.map((l) => [l.id, String(l.due)])))}>Everything arrived</Button>}><EntryTable heads={[{ label: 'Material' }, { label: 'Ordered', end: true, wide: true }, { label: 'Received before', end: true, wide: true }, { label: 'Still due', end: true }, { label: 'Arrived now', end: true }]}>
           {due.map((l, k) => <TableRow key={l.id} className="hover:bg-transparent"><EntryCell><EntryItem title={l.item.description} note={l.item.code} /></EntryCell><EntryCell wide end>{n(l.quantity)} {l.item.uom}</EntryCell><EntryCell wide end>{l.received - l.returned ? n(l.received - l.returned) : <Dash />}</EntryCell><EntryCell end className="font-semibold">{n(l.due)} {l.item.uom}</EntryCell>
-            <EntryCell end><EntryNumber label={`Received ${l.item.description}`} unit={l.item.uom} value={got[l.id] ?? ''} error={it.bad[`got${l.id}`] ?? (k === 0 ? it.bad.lines : undefined)} onChange={(e) => setGot({ ...got, [l.id]: e.target.value })} /></EntryCell></TableRow>)}
+            <EntryCell end><EntryNumber label={`Received ${l.item.description}`} unit={l.item.uom} value={got[l.id] ?? ''} error={it.bad[`got${l.id}`] ?? (k === 0 ? it.bad.lines : undefined)} onValue={(v) => setGot({ ...got, [l.id]: v })} /></EntryCell></TableRow>)}
         </EntryTable></Part>
-        <div className="grid items-start gap-4 @lg/page:grid-cols-2 @5xl/page:grid-cols-4">{input('received_on', 'Received on', 'date')}{input('challan_no', 'Delivery challan number')}{input('challan_date', 'Challan date (optional)', 'date')}{input('invoice_no', 'Invoice number (optional)')}{input('invoice_date', 'Invoice date', 'date')}{input('invoice_amount', 'Invoice amount, ₹', 'number')}</div>
-        <p className="text-xs text-muted-foreground">Enter the challan, the invoice or both. Purchase can add the invoice later.</p>
-        <SaveBar of={it}>Save inward</SaveBar></Form>}
+        <Part title="Papers"><div className="grid items-start gap-4 @lg/page:grid-cols-2 @4xl/page:grid-cols-3">{input('received_on', 'Received on', 'date')}{input('challan_no', 'Delivery challan number')}{input('challan_date', 'Challan date (optional)', 'date')}{input('invoice_no', 'Invoice number (optional)')}{input('invoice_date', 'Invoice date', 'date')}<Field label="Invoice amount, ₹" error={it.bad.invoice_amount}><NumberInput places={2} value={f.invoice_amount} onValue={(invoice_amount) => setF({ ...f, invoice_amount })} /></Field></div>
+          <p className="mt-3 text-xs text-muted-foreground">Enter the challan, the invoice or both. The invoice can also be added later.</p></Part>
+        <PageBar of={it} sum={due.some(some) && `${plural(due.filter(some).length, 'material')} arrived`}>Save inward</PageBar></Form>}
     </Page>
   )
 }
@@ -145,15 +154,15 @@ export function Outward({ item = '', project: first = '' }: { item?: string; pro
   return (
     <Page title="Outward" note="Give material to a project. Material reserved for the project is used first, then free stock.">
       <Form of={it} start={!first} onSave={submit} className="grid gap-4">
-        <div className="grid items-start gap-4 @lg/page:grid-cols-2"><Field label="Project" error={it.bad.project}><ProjectPicker value={project} onChange={(id) => { setProject(id); setGot({}) }} /></Field><Field label="Remarks (optional)"><Input data-skip value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field></div>
+        <Part title="Who gets it"><div className="grid items-start gap-4 @lg/page:grid-cols-2"><Field label="Project" error={it.bad.project}><ProjectPicker value={project} onChange={(id) => { setProject(id); setGot({}) }} /></Field><Field label="Remarks (optional)"><Input data-skip value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field></div></Part>
         <Part title="What goes out" more={rows.some((r) => r.kept > 0) && <Button type="button" variant="outline" size="xs" onClick={() => setGot({ ...got, ...Object.fromEntries(rows.filter((r) => r.kept > 0).map((r) => [r.id, String(Math.min(r.kept, r.most))])) })}>Give everything reserved</Button>}>
           {!project ? <None>Pick the project first. Material reserved for it is then listed here.</None> : room.isError ? <Note tone="danger">{room.error.message}</Note> : !room.data ? <None>Looking up the stock</None> : <EntryTable heads={[{ label: 'Material' }, { label: 'Reserved for it', end: true, wide: true }, { label: 'Free', end: true, wide: true }, { label: 'Can go out', end: true }, { label: 'Give now', end: true }, { label: <span className="sr-only">Remove</span>, wide: true }]}>
             {rows.map((r) => <TableRow key={r.id} className="hover:bg-transparent"><EntryCell><EntryItem title={r.item.description} note={r.item.code} /></EntryCell><EntryCell wide end>{r.kept ? n(r.kept) : <Dash />}</EntryCell><EntryCell wide end>{r.free ? n(r.free) : <Dash />}</EntryCell><EntryCell end className="font-semibold">{n(r.most)} {r.item.uom}</EntryCell>
-              <EntryCell end><EntryNumber data-item={r.id} label={`Give ${r.item.description}`} unit={r.item.uom} value={got[r.id] ?? ''} error={it.bad[`got${r.id}`]} onChange={(e) => setGot({ ...got, [r.id]: e.target.value })} /></EntryCell>
+              <EntryCell end><EntryNumber data-item={r.id} label={`Give ${r.item.description}`} unit={r.item.uom} value={got[r.id] ?? ''} error={it.bad[`got${r.id}`]} onValue={(v) => setGot({ ...got, [r.id]: v })} /></EntryCell>
               <EntryCell wide className="w-10">{!r.kept && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${r.item.description}`} onClick={() => { setMore(more.filter((x) => x !== String(r.id))); setGot({ ...got, [r.id]: '' }) }}><XIcon /></Button>}</EntryCell></TableRow>)}
             <TableRow className="hover:bg-transparent"><EntryCell colSpan={6}><span className="flex flex-wrap items-center gap-3">{it.bad.lines ? <span className="flex-1 text-xs font-medium text-destructive">{it.bad.lines}</span> : <span className="flex-1 text-[13px] text-muted-foreground">{rows.length ? '' : 'Nothing is reserved for this project. Add what it needs from free stock.'}</span>}<span className="w-full sm:w-72"><ItemPicker value="" placeholder="Add other material" onPicked={() => {}} onChange={add} /></span></span></EntryCell></TableRow>
           </EntryTable>}</Part>
-        <SaveBar of={it}>{given.length > 1 ? `Save outward, ${given.length} materials` : 'Save outward'}</SaveBar>
+        <PageBar of={it} sum={given.length > 0 && `${plural(given.length, 'material')} for one slip`}>Save outward</PageBar>
       </Form>
     </Page>
   )
@@ -173,7 +182,7 @@ export function StoreForm({ kind }: { kind: keyof typeof STORE }) {
   const { finish } = useDesk(), f = STORE[kind]
   return (
     <Page title={f.title} note={f.note}>
-      <SmartForm start button={f.button} aside={(v) => <Position values={v} kind={kind} />}
+      <SmartForm start title={kind === 'count' ? 'What you counted' : 'What came back'} button={f.button} aside={(v) => <Position values={v} kind={kind} />}
         fields={kind === 'count' ? [{ name: 'item', label: 'Item', type: 'item' }, { name: 'counted', label: 'Counted quantity', type: 'qty' }, { name: 'reason', label: 'Reason for a difference', type: 'area', optional: true }]
           : [{ name: 'item', label: 'Item', type: 'item' }, { name: 'project', label: 'Project', type: 'project' }, { name: 'quantity', label: 'Quantity', type: 'qty' }, { name: 'remarks', label: 'Why it came back', type: 'area' }]}
         onSubmit={async (v) => { const made = await send<Count & { reference: string }>('POST', f.path, v); toast.success(f.done, made.reference ?? made.status_name); finish(kind === 'count' ? 'counts' : 'outward') }} />
