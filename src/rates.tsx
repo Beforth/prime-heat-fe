@@ -12,6 +12,7 @@ import { Dash, Listing, Pair, Two, type Col } from './listing'
 import { HistoryPart, VendorEdit, orderCols, sees } from './lists'
 import { Load, None, Note, Page, Part, formatDay, link, money, n, sum, today, useDesk, type Nav } from './parts'
 import { showReport } from './reports'
+import { buyUnit } from './units'
 
 /** A rate keeps its paise: ₹2.50 is not ₹3. */
 export const rate = (value: number) => formatCurrency(value, { decimals: Number.isInteger(value) ? 0 : 2 })
@@ -24,7 +25,7 @@ export const Change = ({ of }: { of: number | null | undefined }) => (of == null
 // ---------------------------------------------------------------- all items
 
 const RATE_COLS: Col<ItemRate>[] = [
-  { head: 'Item Code', value: (r) => r.item.code, cell: (r) => r.item.code }, { head: 'Material', value: (r) => r.item.description, cell: (r) => <Two title={r.item.description} note={`per ${r.item.uom}`} /> },
+  { head: 'Item Code', value: (r) => r.item.code, cell: (r) => r.item.code }, { head: 'Material', value: (r) => r.item.description, cell: (r) => <Two title={r.item.description} note={`per ${buyUnit(r.item)}`} /> },
   { head: 'Last rate', value: (r) => r.last?.rate ?? -1, end: true, cell: (r) => (r.last ? <b className="font-semibold">{rate(r.last.rate)}</b> : <Dash />) }, { head: 'Change', value: (r) => r.change ?? 0, end: true, cell: (r) => <Change of={r.change} /> },
   { head: 'Last bought', value: (r) => r.last?.on ?? '', cell: (r) => (r.last ? <Pair top={on(r.last.on)} note={r.last.vendor.name} /> : <Dash />) },
   { head: 'Cheapest vendor now', value: (r) => r.vendors[0]?.name ?? '', cell: (r) => (r.vendors.length > 1 ? <Two title={r.vendors[0]!.name} note={rate(r.vendors[0]!.last)} /> : <Dash />) },
@@ -102,7 +103,7 @@ const opens = (list: Purchase[]): Period => { const year: Period = { pick: '12',
 function RatesOf({ r }: { r: ItemRates }) {
   const [period, setPeriod] = React.useState(() => chosen.get(r.id) ?? opens(r.history)), choose = (part: Partial<Period>) => { const next = { ...period, ...part }; chosen.set(r.id, next); setPeriod(next) }
   const list = React.useMemo(() => within(r.history, period), [r.history, period]), paid = list.map((p) => p.rate)
-  const u = r.item.uom, mine = React.useMemo(() => VENDOR_COLS(u), [u]), theirs = React.useMemo(() => PURCHASE_COLS(u), [u])
+  const u = buyUnit(r.item), mine = React.useMemo(() => VENDOR_COLS(u), [u]), theirs = React.useMemo(() => PURCHASE_COLS(u), [u])
   const first = r.opening && `It was brought into the system at ${rate(r.opening.rate)} per ${u} on ${on(r.opening.on)}.`
   if (!r.last) return <Part title="Rates so far"><None>This item was not bought through an order yet. {first}</None></Part>
   const facts: [string, React.ReactNode, string][] = list.length ? [['Lowest', rate(Math.min(...paid)), ''], ['Highest', rate(Math.max(...paid)), ''], ['Average', rate(Math.round((sum(list.map((p) => p.amount)) / sum(list.map((p) => p.quantity))) * 100) / 100), 'by quantity']] : []
@@ -132,12 +133,12 @@ function RatesOf({ r }: { r: ItemRates }) {
 export function RateHint({ item, vendor, typed }: { item: number; vendor?: string; typed?: string }) {
   const r = useApi<ItemRate[]>('rates/').data?.find((x) => x.id === item)
   if (!r) return null
-  if (!r.last) return <p className="text-xs text-muted-foreground">Not bought through an order yet.{r.opening && ` It came into the system at ${rate(r.opening.rate)} per ${r.item.uom}.`}</p>
+  if (!r.last) return <p className="text-xs text-muted-foreground">Not bought through an order yet.{r.opening && ` It came into the system at ${rate(r.opening.rate)} per ${buyUnit(r.item)}.`}</p>
   const now = Number(typed), gap = now ? ((now - r.last.rate) / r.last.rate) * 100 : 0, own = r.vendors.find((v) => String(v.id) === vendor), best = r.vendors[0]!
   return (
     <div className="grid gap-1.5 text-xs">
       <p className="text-muted-foreground">Last bought at <b className="font-semibold text-foreground">{rate(r.last.rate)}</b> from {r.last.vendor.name} on {on(r.last.on)}.{own && own.id !== r.last.vendor.id && ` This vendor last gave ${rate(own.last)}.`}{best.id !== r.last.vendor.id && best.id !== own?.id && ` Cheapest vendor: ${best.name}, ${rate(best.last)}.`}</p>
-      {Math.abs(gap) >= 0.5 && <Note tone={gap > 0 ? 'warning' : 'success'}>{rate(Math.abs(now - r.last.rate))} ({n(Math.round(Math.abs(gap) * 10) / 10)}%) {gap > 0 ? 'more' : 'less'} per {r.item.uom} than last time.</Note>}
+      {Math.abs(gap) >= 0.5 && <Note tone={gap > 0 ? 'warning' : 'success'}>{rate(Math.abs(now - r.last.rate))} ({n(Math.round(Math.abs(gap) * 10) / 10)}%) {gap > 0 ? 'more' : 'less'} per {buyUnit(r.item)} than last time.</Note>}
     </div>
   )
 }
@@ -145,9 +146,9 @@ export function RateHint({ item, vendor, typed }: { item: number; vendor?: strin
 // ---------------------------------------------------------------- one vendor
 
 const BOUGHT_COLS: Col<VendorItem>[] = [
-  { head: 'Item Code', value: (i) => i.item.code, cell: (i) => i.item.code }, { head: 'Material', value: (i) => i.item.description, cell: (i) => <Two title={i.item.description} note={`per ${i.item.uom}`} /> }, { head: 'Last rate', value: (i) => i.last.rate, end: true, cell: (i) => <b className="font-semibold">{rate(i.last.rate)}</b> },
+  { head: 'Item Code', value: (i) => i.item.code, cell: (i) => i.item.code }, { head: 'Material', value: (i) => i.item.description, cell: (i) => <Two title={i.item.description} note={`per ${buyUnit(i.item)}`} /> }, { head: 'Last rate', value: (i) => i.last.rate, end: true, cell: (i) => <b className="font-semibold">{rate(i.last.rate)}</b> },
   { head: 'Change', value: (i) => i.change ?? 0, end: true, cell: (i) => <Change of={i.change} /> }, { head: 'Last bought', value: (i) => i.last.on, cell: (i) => on(i.last.on) }, { head: 'Lowest', value: (i) => i.lowest, end: true, cell: (i) => rate(i.lowest) }, { head: 'Average', value: (i) => i.average, end: true, cell: (i) => rate(i.average) },
-  { head: 'Ordered', value: (i) => i.quantity, end: true, cell: (i) => `${n(i.quantity)} ${i.item.uom}` }, { head: 'Times', value: (i) => i.times, end: true, cell: (i) => i.times }, { head: 'Cheaper elsewhere', cell: (i) => (i.cheaper ? <Two title={i.cheaper.name} note={rate(i.cheaper.last)} /> : <Dash />) },
+  { head: 'Ordered', value: (i) => i.quantity, end: true, cell: (i) => `${n(i.quantity)} ${buyUnit(i.item)}` }, { head: 'Times', value: (i) => i.times, end: true, cell: (i) => i.times }, { head: 'Cheaper elsewhere', cell: (i) => (i.cheaper ? <Two title={i.cheaper.name} note={rate(i.cheaper.last)} /> : <Dash />) },
 ]
 export function VendorPage({ id, nav }: { id: number; nav: Nav }) {
   const { user } = useDesk()

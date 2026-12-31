@@ -246,7 +246,9 @@ export const PageBar = ({ of, sum, children }: { of: ReturnType<typeof useSave>;
 
 export type Values = Record<string, string | boolean | File[]>
 export interface FieldSpec {
-  name: string; label: string; type?: 'text' | 'qty' | 'money' | 'date' | 'area' | 'check' | 'password' | 'email' | 'item' | 'project' | 'choice' | 'files'
+  name: string; label: string; type?: 'text' | 'qty' | 'money' | 'date' | 'area' | 'check' | 'password' | 'email' | 'item' | 'project' | 'choice' | 'files' | 'ratio'
+  with?: string // the second value of a ratio
+  bare?: boolean // optional, but without the word
   hint?: string; optional?: boolean; options?: readonly (readonly [string, string])[]; show?: (v: Values) => boolean
   check?: (v: Values) => string | false // what is wrong with the value, if anything
 }
@@ -257,15 +259,16 @@ export function SmartForm({ fields, initial = {}, button, onSubmit, aside, dange
   onDirty?: (dirty: boolean) => void
   fields: FieldSpec[]; initial?: Values; button: string; danger?: boolean; onSubmit: (values: Values) => Promise<unknown>; aside?: (values: Values) => React.ReactNode
 }) {
-  const [values, setValues] = React.useState<Values>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? (f.type === 'check' ? false : f.type === 'files' ? [] : f.type === 'choice' ? f.options![0]![0] : '')])))
+  const [values, setValues] = React.useState<Values>(() => Object.fromEntries(fields.flatMap((f) => [[f.name, initial[f.name] ?? (f.type === 'check' ? false : f.type === 'files' ? [] : f.type === 'choice' ? f.options![0]![0] : f.type === 'ratio' ? '1' : '')], ...(f.with ? [[f.with, initial[f.with] ?? '']] : [])])))
   const shown = fields.filter((f) => f.show?.(values) ?? true)
-  const missing = Object.fromEntries(shown.flatMap((f) => { const wrong = !f.optional && values[f.name] === '' ? (['item', 'project'].includes(f.type!) ? `Pick a${f.type === 'item' ? 'n item' : ' project'}.` : 'Fill this in.') : f.check?.(values); return wrong ? [[f.name, wrong]] : [] }))
+  const missing = Object.fromEntries(shown.flatMap((f) => { const wrong = !f.optional && values[f.name] === '' ? (['item', 'project'].includes(f.type!) ? `Pick a${f.type === 'item' ? 'n item' : ' project'}.` : f.type === 'choice' ? 'Pick one.' : 'Fill this in.') : f.check?.(values); return wrong ? [[f.name, wrong]] : [] }))
   const it = useSave(values, missing, shown.map((f) => f.name)), { dirty } = it, say = React.useEffectEvent((on: boolean) => onDirty?.(on))
   React.useEffect(() => say(dirty), [dirty])
   const control = (f: FieldSpec) => {
     const value = values[f.name] as string, set = (v: string | boolean | File[]) => setValues((old) => ({ ...old, [f.name]: v }))
     if (f.type === 'item') return <ItemPicker value={value} onChange={set} />
     if (f.type === 'project') return <ProjectPicker value={value} onChange={set} />
+    if (f.type === 'ratio') return <span className="flex items-center gap-2 text-[13px]"><NumberInput aria-label={`${f.label}, ${values.buy_uom as string}`} value={value} onValue={set} onClick={(e) => e.currentTarget.select()} className="text-end" /><span className="whitespace-nowrap">{values.buy_uom as string} =</span><NumberInput aria-label={`${f.label}, ${values.uom as string}`} value={values[f.with!] as string} onValue={(v) => setValues((old) => ({ ...old, [f.with!]: v }))} className="text-end" /><span className="whitespace-nowrap">{(values.uom as string) || 'unit'}</span></span>
     if (f.type === 'choice') return <Choice value={value} onChange={set} options={f.options!} />
     if (f.type === 'area') return <Textarea rows={2} value={value} onChange={(e) => set(e.target.value)} />
     if (f.type === 'files') return <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => set([...(e.target.files ?? [])])} className="text-sm file:me-3 file:h-(--control-h) file:rounded-md file:border file:border-solid file:border-input file:bg-transparent file:px-3 file:font-medium" />
@@ -277,12 +280,12 @@ export function SmartForm({ fields, initial = {}, button, onSubmit, aside, dange
     <>
       {shown.map((f) => f.type === 'check'
         ? <Tick key={f.name} checked={!!values[f.name]} onChange={(on) => setValues((old) => ({ ...old, [f.name]: on }))}>{f.label}</Tick>
-        : <Field key={f.name} label={f.optional ? `${f.label} (optional)` : f.label} hint={f.hint} error={it.bad[f.name]}>{control(f)}</Field>)}
+        : <Field key={f.name} label={f.optional && !f.bare ? `${f.label} (optional)` : f.label} hint={f.hint} error={it.bad[f.name]}>{control(f)}</Field>)}
       {aside && <div className="empty:hidden @4xl/page:col-span-2">{aside(values)}</div>}
       {!start && <SaveBar of={it} danger={danger} className="@4xl/page:col-span-2">{button}</SaveBar>}
     </>
   )
-  const values_ = () => onSubmit(Object.fromEntries(shown.map((f) => [f.name, values[f.name]!]))), grid = 'grid items-start gap-4 @4xl/page:grid-cols-2'
+  const values_ = () => onSubmit(Object.fromEntries(shown.flatMap((f) => [f.name, ...(f.with ? [f.with] : [])].map((k) => [k, values[k]!])))), grid = 'grid items-start gap-4 @4xl/page:grid-cols-2'
   // With `start` the form is a page of its own, otherwise it stands in a window or a box.
   return start ? <Form of={it} start onSave={values_} className="grid gap-4"><Part title={title ?? 'Details'}><div className={grid}>{inside}</div></Part><PageBar of={it}>{button}</PageBar></Form>
     : <Form of={it} onSave={values_} className={grid}>{inside}</Form>

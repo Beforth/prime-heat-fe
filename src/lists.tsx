@@ -12,6 +12,7 @@ import { cn } from './lib/utils'
 import { Dash, Lines, Listing, Pair, Two, type Col } from './listing'
 import { BillAction, billState } from './payments'
 import { FormButton, Load, Note, Page, Part, formatDay, money, n, sum, today, useDesk, useItems, when, type FieldSpec, type Nav, type Values } from './parts'
+import { useUnitFields } from './units'
 
 type Tone = 'default' | 'success' | 'warning' | 'danger' | 'info'
 export const orderTone = (o: Order): Tone => (o.status === 'awaiting' ? 'warning' : o.status === 'cancelled' ? 'danger' : o.status === 'open' && o.due > 0 ? 'info' : 'success')
@@ -43,12 +44,15 @@ export const Help = () => (
 // ---------------------------------------------------------------- stock
 
 const STOCK_VIEWS = [['low', 'At or below minimum', 'alert'], ['zero', 'Nothing in stock'], ['excess', 'Above maximum'], ['unidentified', 'Not identified']] as const
-export const itemFields: FieldSpec[] = [
-  { name: 'code', label: 'Item Code' }, { name: 'description', label: 'Description' }, { name: 'specification', label: 'Specification', optional: true },
-  { name: 'uom', label: 'Unit', hint: 'For example kg, nos, mtr. It cannot change once the item has stock.' },
-  { name: 'min_level', label: 'Minimum level', type: 'qty', hint: 'Purchase is alerted at this level. 0 means no alert.' }, { name: 'max_level', label: 'Maximum level', type: 'qty', hint: '0 means no limit.' },
-  { name: 'unidentified', label: 'Not identified yet, give it a proper code later', type: 'check' },
-]
+export function useItemFields(now?: Item): FieldSpec[] {
+  const units = useUnitFields(now)
+  return [
+    { name: 'code', label: 'Item Code' }, { name: 'description', label: 'Description' }, { name: 'specification', label: 'Specification', optional: true },
+    ...units,
+    { name: 'min_level', label: 'Minimum level', type: 'qty', hint: 'Purchase is alerted at this level. 0 means no alert.' }, { name: 'max_level', label: 'Maximum level', type: 'qty', hint: '0 means no limit.' },
+    { name: 'unidentified', label: 'Not identified yet, give it a proper code later', type: 'check' },
+  ]
+}
 
 const low = (i: Item) => i.min_level > 0 && i.available <= i.min_level, excess = (i: Item) => i.max_level > 0 && i.usable > i.max_level
 const itemState = (i: Item): [string, Tone] => (!i.active ? ['Not active', 'default'] : i.unidentified ? ['Not identified', 'info'] : low(i) ? ['Low', 'warning'] : excess(i) ? ['Too much', 'info'] : ['OK', 'success'])
@@ -69,24 +73,24 @@ const COST_COL: Col<Item> = { head: 'Average cost', off: true, value: (i) => i.a
 const PRICED = [...ITEM_COLS, COST_COL, VALUE_COL, STATE_COL], UNPRICED = [...ITEM_COLS, STATE_COL]
 const itemWords = (i: Item) => `${i.code} ${i.description} ${i.specification}`
 const itemKeep = (i: Item, f: Record<string, string>) => (f.view === 'low' ? low(i) : f.view === 'excess' ? excess(i) : f.view === 'unidentified' ? i.unidentified : f.view === 'zero' ? i.usable === 0 : true)
-export function Items({ nav }: { nav: Nav }) {
+export function Items() {
   const { user } = useDesk()
   return <Load query={useItems()}>{(items) => (
-    <Page fill title="Stock" note="Free means anyone can use it. Reserved means it is kept for a project." act={may(user, 'edit_items') && <NewItem nav={nav} />}>
+    <Page fill title="Stock" note="Free means anyone can use it. Reserved means it is kept for a project." act={may(user, 'edit_items') && <NewItem />}>
       <Listing id="items" rows={items} cols={items.some((i) => i.average_cost != null) ? PRICED : UNPRICED} find="Item Code or material" look={itemWords} keep={itemKeep} filters={[{ name: 'view', label: 'All', options: STOCK_VIEWS }]} open={(i) => `item:${i.id}`} empty="No items yet. The administrator adds them." />
     </Page>
   )}</Load>
 }
 export const itemBody = (v: Values) => ({ ...v, min_level: v.min_level || 0, max_level: v.max_level || 0 })
-function NewItem({ nav }: { nav: Nav }) {
-  const [similar, setSimilar] = React.useState<{ text: string; list: Item[] }>()
+function NewItem() {
+  const { finish } = useDesk(), itemFields = useItemFields(), [similar, setSimilar] = React.useState<{ text: string; list: Item[] }>()
   return <FormButton label="New item" icon={<PlusIcon />} variant="primary" title="New Item Code" initial={{ min_level: '0', max_level: '0' }} button="Create item"
     fields={itemFields}
     aside={(v) => similar?.text === v.description && <Note><p className="font-medium">Similar items already exist:</p><ul className="mt-1">{similar.list.map((i) => <li key={i.id}>{i.code}, {i.description}</li>)}</ul><p className="mt-1">Press Create item again only if this is a different material.</p></Note>}
     onSubmit={async (v) => {
       const reply = await send<Item & { similar?: Item[] }>('POST', 'items/', { ...itemBody(v), confirm_similar: similar?.text === v.description })
       if (reply.similar) { setSimilar({ text: v.description as string, list: reply.similar }); throw new Error('Check the similar items first.') }
-      toast.success(`${reply.code} created`); nav.go(`item:${reply.id}`)
+      toast.success(`${reply.code} created`); finish(`item:${reply.id}`)
     }} />
 }
 
@@ -96,7 +100,7 @@ const INDENT_STATE: Record<Indent['status'], [string, Tone]> = { to_buy: ['To be
 const INDENT_COLS: Col<Indent>[] = [
   { head: 'Request no.', cell: (i) => i.number }, { head: 'Date', sort: 'date', cell: (i) => <Pair top={day(i.created_at)} note={`by ${i.created_by}`} /> }, { head: 'Material', sort: 'item', cell: (i) => <Two title={i.item.description} note={i.item.code} /> },
   { head: 'For', sort: 'project', cell: (i) => i.project?.code ?? 'General stock' }, { head: 'Asked', end: true, cell: (i) => `${n(i.quantity)} ${i.item.uom}` }, { head: 'From stock', end: true, cell: (i) => qty(i.from_stock) },
-  { head: 'On order', end: true, cell: (i) => qty(i.status === 'cancelled' ? 0 : i.quantity - i.from_stock - i.to_buy) }, { head: 'To buy', end: true, cell: (i) => qty(i.to_buy, 'font-semibold text-warning') },
+  { head: 'On order', end: true, cell: (i) => qty(i.status === 'cancelled' ? 0 : i.quantity - i.from_stock - i.to_buy - i.waived) }, { head: 'To buy', end: true, cell: (i) => (i.item.buy_uom && i.to_buy ? <Pair end top={qty(i.to_buy, 'font-semibold text-warning')} note={`${n(i.to_order)} ${i.item.buy_uom}`} /> : qty(i.to_buy, 'font-semibold text-warning')) },
   { head: 'Needed by', sort: 'needed', cell: (i) => day(i.required_by) }, { head: 'Status', cell: (i) => <Badge variant={INDENT_STATE[i.status][1]}>{INDENT_STATE[i.status][0]}</Badge> }, { head: 'Remarks', off: true, cell: (i) => words(i.remarks) },
 ]
 export function Indents({ nav }: { nav: Nav }) {
@@ -114,8 +118,8 @@ const orderState = (o: Order): [string, Tone] => (o.status !== 'open' ? [o.statu
 const oNumber: Col<Order> = { head: 'Order no.', cell: (o) => o.number }, oVendor: Col<Order> = { head: 'Vendor', sort: 'vendor', cell: (o) => <span className="block max-w-44 truncate">{o.vendor.name}</span> }
 const oExpected: Col<Order> = { head: 'Expected', sort: 'expected', cell: (o) => <span className={cn(orderState(o)[0] === 'Late' && 'font-medium text-destructive')}>{day(o.expected_on)}</span> }, oState: Col<Order> = { head: 'Status', cell: (o) => <Badge variant={orderState(o)[1]}>{orderState(o)[0]}</Badge> }
 const oLines: Col<Order>[] = [
-  { head: 'Material', cell: (o) => <Lines count of={o.lines} show={(l) => l.item.description} /> }, { head: 'Ordered', end: true, cell: (o) => <Lines of={o.lines} show={(l) => `${n(l.quantity)} ${l.item.uom}`} /> },
-  { head: 'Received', end: true, cell: (o) => <Lines of={o.lines} show={(l) => qty(l.received - l.returned)} /> }, { head: 'To come', end: true, cell: (o) => <Lines of={o.lines} show={(l) => qty(o.status === 'closed' || o.status === 'cancelled' ? 0 : l.due, 'font-semibold')} /> },
+  { head: 'Material', cell: (o) => <Lines count of={o.lines} show={(l) => l.item.description} /> }, { head: 'Ordered', end: true, cell: (o) => <Lines of={o.lines} show={(l) => `${n(l.buy_quantity)} ${l.buy_uom}`} /> },
+  { head: 'Received', end: true, cell: (o) => <Lines of={o.lines} show={(l) => qty(l.buy_received)} /> }, { head: 'To come', end: true, cell: (o) => <Lines of={o.lines} show={(l) => qty(o.status === 'closed' || o.status === 'cancelled' ? 0 : l.due > 0 ? l.buy_due : 0, 'font-semibold')} /> },
 ]
 const ORDER_COLS: Col<Order>[] = [oNumber, { head: 'Date', sort: 'date', cell: (o) => day(o.created_at) }, oVendor, ...oLines, oExpected, oState]
 const ORDER_PRICED: Col<Order>[] = [...ORDER_COLS.slice(0, -2), { head: 'Value', total: (o) => (o.status === 'cancelled' ? 0 : o.total!), sort: 'value', end: true, cell: (o) => money(o.total!) }, oExpected, oState]
@@ -137,7 +141,7 @@ export function Orders({ nav }: { nav: Nav }) {
 const rowTone = { ...lineTone, cancelled: 'default' } as const
 const inNumber: Col<InwardRow> = { head: 'GRN no.', cell: (r) => <Pair top={r.grn.number} note={`for ${r.po.number}`} /> }, inDate: Col<InwardRow> = { head: 'Date', sort: 'date', cell: (r) => <Pair top={day(r.received_on)} note={`by ${r.entered_by}`} /> }
 const inVendor: Col<InwardRow> = { head: 'Vendor', sort: 'vendor', cell: (r) => <span className="block max-w-44 truncate" title={r.vendor}>{r.vendor}</span> }, inItem: Col<InwardRow> = { head: 'Material', sort: 'item', cell: (r) => <Two title={r.item.description} note={r.item.code} /> }
-const inQty: Col<InwardRow> = { head: 'Received', sort: 'quantity', end: true, cell: (r) => <b className="font-semibold">{n(r.quantity)} {r.item.uom}</b> }
+const inQty: Col<InwardRow> = { head: 'Received', sort: 'quantity', end: true, cell: (r) => <Pair end top={<b className="font-semibold">{n(r.quantity)} {r.item.uom}</b>} note={r.buy_uom !== r.item.uom && `${n(r.buy_quantity)} ${r.buy_uom}`} /> }
 const inPapers: Col<InwardRow> = { head: 'Challan and invoice', cell: (r) => <Pair top={r.challan_no || <Dash />} note={r.invoice_no ? `Invoice ${r.invoice_no}` : 'No invoice yet'} /> }
 const INWARD_COLS: Col<InwardRow>[] = [
   inNumber, inDate, inVendor, inItem, inQty, { head: 'Approved', end: true, cell: (r) => qty(r.approved, 'text-success') }, { head: 'Rejected', end: true, cell: (r) => qty(r.rejected, 'text-destructive') }, { head: 'Sent back', off: true, end: true, cell: (r) => qty(r.returned) },

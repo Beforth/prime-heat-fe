@@ -10,11 +10,12 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { toast } from './components/ui/toast'
 import { allSaved } from './guard'
 import { Dash, EntryCell, EntryItem, EntryNumber, EntryTable, Listing, Pair, Two, boxedFrame, headCell, type Col } from './listing'
-import { HistoryPart, itemBody, itemFields, late, lineTone, orderTone, sees } from './lists'
+import { HistoryPart, itemBody, useItemFields, late, lineTone, orderTone, sees } from './lists'
 import { Bar, Columns, Facts, Form, FormButton, Journey, Load, None, Note, Page, Part, Row, SaveBar, StockBar, formatDay, link, money, n, reason, today, useDesk, useSave, when, type Nav } from './parts'
 import { cn } from './lib/utils'
 import { BillPart } from './payments'
 import { Change, RatesPart, rate } from './rates'
+import { alsoUsed, conversion } from './units'
 
 const opensVendor = (user: User) => may(user, 'view_vendors') && may(user, 'view_prices')
 const near = (day: string) => { const d = dayGap(today(), day); return d < 0 ? `${plural(-d, 'day')} late` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days` }
@@ -28,16 +29,16 @@ const HISTORY: Col<Movement>[] = [
 ]
 
 export function ItemPage({ id, nav, jump }: { id: number; nav: Nav; jump?: boolean }) {
-  const query = useApi<ItemDetail>(`items/${id}/`), { user } = useDesk()
+  const query = useApi<ItemDetail>(`items/${id}/`), { user } = useDesk(), fields = useItemFields(query.data)
   return <Load query={query}>{(i) => {
     const low = i.min_level > 0 && i.available <= i.min_level
     return (
-      <Page title={i.description} record={i.code} facts={<>{i.code}{i.specification && `, ${i.specification}`}{i.average_cost != null && `, average cost ${money(i.average_cost)} per ${i.uom}`}</>} act={<>
+      <Page title={i.description} record={i.code} facts={<>{i.code}{i.specification && `, ${i.specification}`}{i.average_cost != null && `, average cost ${money(i.average_cost)} per ${i.uom}`}{i.buy_uom && `. Bought in ${i.buy_uom}, ${conversion(i)}`}</>} act={<>
         {sees(user) && <Button variant="outline" onClick={() => document.getElementById('rates')?.scrollIntoView({ behavior: 'smooth' })}>See rates</Button>}
         {may(user, 'make_requests') && <Button variant="outline" onClick={() => nav.go(`new:indent:${id}`)}>Buy this</Button>}
         {may(user, 'make_outward') && <Button variant="outline" onClick={() => nav.go(`new:issue:${id}`)}>Outward</Button>}
-        {may(user, 'edit_items') && <FormButton label="Edit item" title={i.code} fields={[...itemFields, { name: 'active', label: 'Active', type: 'check' }]} button="Save" done="Item saved"
-          initial={{ code: i.code, description: i.description, specification: i.specification, uom: i.uom, min_level: String(i.min_level), max_level: String(i.max_level), unidentified: i.unidentified, active: i.active }} onSubmit={(v) => send('PATCH', `items/${id}/`, itemBody(v))} />}
+        {may(user, 'edit_items') && <FormButton label="Edit item" title={i.code} fields={[...fields, { name: 'active', label: 'Active', type: 'check' }]} button="Save" done="Item saved"
+          initial={{ code: i.code, description: i.description, specification: i.specification, uom: i.uom, buy_uom: i.buy_uom, buy_part: String(i.buy_part), use_part: String(i.use_part), min_level: String(i.min_level), max_level: String(i.max_level), unidentified: i.unidentified, active: i.active }} onSubmit={(v) => send('PATCH', `items/${id}/`, itemBody(v))} />}
       </>}>
         {i.unidentified && <Note>This stock is not identified yet. The administrator can give it its proper Item Code, and its history stays.</Note>}
         <Part title="Stock now"><div className="grid items-center gap-x-10 gap-y-5 @3xl/page:grid-cols-[auto_minmax(0,1fr)]"><div className="@3xl/page:max-w-56"><p className={cn('text-5xl font-semibold tracking-tight tabular-nums', i.available < 0 && 'text-destructive')}>{n(i.available)}<span className="ms-2 text-xl font-medium text-muted-foreground">{i.uom}</span></p>
@@ -59,9 +60,9 @@ export function ItemPage({ id, nav, jump }: { id: number; nav: Nav; jump?: boole
 export function IndentPage({ id, nav }: { id: number; nav: Nav }) {
   const query = useApi<IndentDetail>(`indents/${id}/`), { user } = useDesk()
   return <Load query={query}>{(i) => { const u = i.item.uom, held = i.reservations.reduce((a, r) => a + r.remaining, 0), used = i.reservations.reduce((a, r) => a + r.issued, 0); return (
-    <Page title={`${n(i.quantity)} ${u} ${i.item.description}`} record={i.number} facts={<>{i.number}. <Go to={`item:${i.item.id}`} nav={nav}>See the item</Go></>} act={<><Button data-print variant="outline" onClick={() => nav.go(`paper:indent:${id}`)}><PrinterIcon />Print</Button>{may(user, 'make_requests') && i.status !== 'cancelled' &&
+    <Page title={`${n(i.quantity)} ${u} ${i.item.description}`} record={i.number} facts={<>{i.number}. <Go to={`item:${i.item.id}`} nav={nav}>See the item</Go></>} act={<><Button data-print variant="outline" onClick={() => nav.go(`paper:indent:${id}`)}><PrinterIcon />Print</Button>{may(user, 'make_requests') && i.status === 'to_buy' && <FormButton label="Rest not needed" title={`${n(i.to_buy)} ${u} not needed any more`} note="It will not be bought. What is reserved or on order stays." fields={reason} button="Do not buy the rest" done="The rest will not be bought" onSubmit={(v) => send('POST', `indents/${id}/waive/`, v)} />}{may(user, 'make_requests') && i.status !== 'cancelled' &&
       <FormButton label="Cancel indent" title={`Cancel ${i.number}`} note="Stock still reserved for it becomes free. Orders already placed stay open and go to general stock." fields={reason} danger done="Indent cancelled" onSubmit={(v) => send('POST', `indents/${id}/cancel/`, v)} />}</>}>
-      <Columns side={<Part title="Request"><Facts rows={[['For', i.project ? `${i.project.code}, ${i.project.name}` : 'General stock'], ['Taken from stock', `${n(i.from_stock)} ${u}`], ['Coming from orders', `${n(i.orders.reduce((a, o) => a + o.quantity, 0))} ${u}`], ...(i.project ? [['Reserved for the project now', `${n(held)} ${u}`], ['Given to the project (outward)', `${n(used)} ${u}`]] as [string, string][] : []), ['Required by', i.required_by && formatDay(i.required_by)], ['Raised by', `${i.created_by}, ${when(i.created_at)}`], ...(i.remarks ? [['Remarks', i.remarks]] as [string, string][] : [])]} /></Part>}>
+      <Columns side={<Part title="Request"><Facts rows={[['For', i.project ? `${i.project.code}, ${i.project.name}` : 'General stock'], ['Taken from stock', `${n(i.from_stock)} ${u}`], ['Coming from orders', `${n(i.orders.reduce((a, o) => a + o.quantity, 0))} ${u}`], ...(i.project ? [['Reserved for the project now', `${n(held)} ${u}`], ['Given to the project (outward)', `${n(used)} ${u}`]] as [string, string][] : []), ...(i.to_buy > 0 && i.status !== 'cancelled' ? [['Still to order', `${n(i.to_buy)} ${u}${i.item.buy_uom && `, ${n(i.to_order)} ${i.item.buy_uom}`}`]] as [string, string][] : []), ...(i.waived ? [['Not needed any more', `${n(i.waived)} ${u}`]] as [string, string][] : []), ['Required by', i.required_by && formatDay(i.required_by)], ['Raised by', `${i.created_by}, ${when(i.created_at)}`], ...(i.remarks ? [['Remarks', i.remarks]] as [string, string][] : [])]} /></Part>}>
       {i.status === 'cancelled' ? <Note tone="plain">This indent is cancelled.</Note> : <Journey next={i.next} here={`indent:${id}`} nav={nav} />}
       {i.warned && <Part title="Duplicate purchase warning"><p className="text-sm">When this was raised, {n(i.seen_available)} {u} was available and {n(i.seen_on_order)} {u} was on order. {i.override_reason ? <>It was bought anyway. Reason: <span className="font-medium">{i.override_reason}</span></> : 'The suggested quantities were followed.'}</p></Part>}
       {i.orders.length > 0 && <Part title="Orders"><ul className="-mx-3">{i.orders.map((o, k) => <Row key={k} onClick={() => nav.go(`order:${o.id}`)} title={o.number} end={`${n(o.quantity)} ${u}`} endNote={`${n(o.fulfilled)} arrived and approved`} />)}</ul></Part>}
@@ -96,8 +97,8 @@ export function OrderPage({ id, nav }: { id: number; nav: Nav }) {
         <TableHeader><TableRow className="hover:bg-transparent">{['Material', 'Ordered', 'Received', 'To come', 'Progress', ...(o.total != null ? ['Rate', 'Last time', 'Amount'] : [])].map((h) => <TableHead key={h} scope="col" className={cn(headCell, h !== 'Material' && h !== 'Progress' && 'text-end')}>{h}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{o.lines.map((l) => { const here = l.received - l.returned, num = 'whitespace-nowrap px-2.5 py-1.5 text-end align-top tabular-nums'; return (
           <TableRow key={l.id}><TableCell className="px-2.5 py-1.5 align-top"><Two className="max-w-80" title={<button type="button" className={link} onClick={() => nav.go(`item:${l.item.id}`)}>{l.item.description}</button>} note={l.item.code} />{l.excess_reason && <span className="text-xs text-warning">More than needed: {l.excess_reason}</span>}</TableCell>
-            <TableCell className={num}>{n(l.quantity)} {l.item.uom}</TableCell><TableCell className={num}>{n(here)}</TableCell><TableCell className={cn(num, 'font-semibold')}>{live ? n(l.due) : 0}</TableCell><TableCell className="w-36 min-w-20 px-2.5 pt-3.5 align-top"><Bar done={here / l.quantity} tone={l.due > 0 ? 'bg-warning' : 'bg-success'} /></TableCell>
-            {l.rate != null && <><TableCell className={num}>{rate(l.rate)}</TableCell><TableCell className={num}>{o.before[l.id] ? <><span className="block">{rate(o.before[l.id]!.rate)}</span><span className="block text-xs" title={`${o.before[l.id]!.vendor.name}, ${o.before[l.id]!.po.number}`}><Change of={o.before[l.id]!.change} /></span></> : <Dash />}</TableCell><TableCell className={cn(num, 'font-semibold')}>{money(l.quantity * l.rate)}</TableCell></>}</TableRow>
+            <TableCell className={num}><Pair end top={`${n(l.buy_quantity)} ${l.buy_uom}`} note={alsoUsed(l, l.planned)} /></TableCell><TableCell className={num}><Pair end top={n(l.buy_received)} note={alsoUsed(l, here)} /></TableCell><TableCell className={cn(num, 'font-semibold')}>{live && l.due > 0 ? <Pair end top={n(l.buy_due)} note={alsoUsed(l, l.due)} /> : 0}</TableCell><TableCell className="w-36 min-w-20 px-2.5 pt-3.5 align-top"><Bar done={here / l.quantity} tone={l.due > 0 ? 'bg-warning' : 'bg-success'} /></TableCell>
+            {l.buy_rate != null && <><TableCell className={num}><Pair end top={rate(l.buy_rate)} note={l.buy_uom !== l.item.uom && `per ${l.buy_uom}`} /></TableCell><TableCell className={num}>{o.before[l.id] ? <><span className="block">{rate(o.before[l.id]!.rate)}</span><span className="block text-xs" title={`${o.before[l.id]!.vendor.name}, ${o.before[l.id]!.po.number}`}><Change of={o.before[l.id]!.change} /></span></> : <Dash />}</TableCell><TableCell className={cn(num, 'font-semibold')}>{money(l.amount!)}</TableCell></>}</TableRow>
         ) })}</TableBody>
         {o.total != null && <TableFooter><TableRow className="hover:bg-transparent"><TableCell colSpan={7} className="px-2.5">Total</TableCell><TableCell className="px-2.5 text-end font-semibold tabular-nums">{money(o.total)}</TableCell></TableRow></TableFooter>}
       </Table></div></Part>
@@ -129,7 +130,7 @@ function ReceiptLine({ line: l, live, nav }: { line: GrnLine; live: boolean; nav
   return (
     <TableRow className="hover:bg-transparent">
       <EntryCell><EntryItem title={<Go to={`item:${l.item.id}`} nav={nav}>{l.item.description}</Go>} note={l.item.code} /></EntryCell>
-      <EntryCell end className="font-semibold">{n(l.quantity)} {u}</EntryCell><EntryCell end>{qty(l.approved, 'text-success')}</EntryCell><EntryCell end>{qty(l.rejected, 'text-destructive')}</EntryCell><EntryCell wide end>{qty(l.returned)}</EntryCell>
+      <EntryCell end className="font-semibold"><Pair end top={`${n(l.quantity)} ${u}`} note={l.buy_uom !== u && `${n(l.buy_quantity)} ${l.buy_uom}`} /></EntryCell><EntryCell end>{qty(l.approved, 'text-success')}</EntryCell><EntryCell end>{qty(l.rejected, 'text-destructive')}</EntryCell><EntryCell wide end>{qty(l.returned)}</EntryCell>
       <EntryCell><Badge variant={lineTone[l.status]}>{l.status === 'pending' ? 'Waiting' : l.status_name}</Badge></EntryCell>
       <EntryCell wide>{l.inspected_by ? <Pair top={l.inspected_by} note={when(l.inspected_at!)} /> : <Dash />}</EntryCell>
       <EntryCell wide className="max-w-64 whitespace-normal">{l.remarks || (!l.files.length && <Dash />)}{l.files.length > 0 && <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1">{l.files.map((f) => <a key={f.id} href={`/api/v1/files/${f.id}/`} className={cn(link, 'inline-flex max-w-52 items-center gap-1 text-xs')}><FileIcon className="size-3.5 shrink-0" /><span className="truncate">{f.name}</span></a>)}</span>}</EntryCell>

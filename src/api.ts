@@ -80,7 +80,7 @@ export const may = (user: User, right: Right) => user.may.includes(right)
 export interface Permission { key: Right; name: string; note: string; needs: Right[]; mine: boolean }
 export interface PermissionSection { title: string; permissions: Permission[] }
 export interface Group { id: number; name: string; may: Right[]; users: { id: number; name: string }[] }
-export interface ItemRef { id: number; code: string; description: string; uom: string }
+export interface ItemRef { id: number; code: string; description: string; uom: string; buy_uom: string; buy_part: number; use_part: number }
 export interface Stock { usable: number; reserved: number; available: number; on_order: number; pending: number; rejected: number }
 export interface Item extends ItemRef, Stock {
   specification: string; min_level: number; max_level: number; unidentified: boolean; active: boolean; average_cost: number | null
@@ -95,7 +95,7 @@ export interface ItemDetail extends Item {
   incoming: { po: { id: number; number: string }; vendor: string; due: number; expected_on: string; status: string }[]
 }
 export interface Indent {
-  id: number; number: string; item: ItemRef; project: Project | null; quantity: number; from_stock: number; to_buy: number
+  id: number; number: string; item: ItemRef; project: Project | null; quantity: number; from_stock: number; to_buy: number; to_order: number; waived: number
   required_by: string | null; remarks: string; status: 'cancelled' | 'to_buy' | 'covered'; warned: boolean; override_reason: string
   seen_available: number; seen_on_order: number; created_by: string; created_at: string
 }
@@ -106,14 +106,20 @@ export interface IndentDetail extends Indent {
   reservations: { id: number; quantity: number; issued: number; released: number; remaining: number }[]
 }
 export interface Plan {
-  available: number; on_order: number; from_stock: number; from_order: number; to_buy: number; warn: boolean; stock: Stock
+  available: number; on_order: number; from_stock: number; from_order: number; to_buy: number; to_order: number; warn: boolean; stock: Stock
   orders: { id: number; number: string; free: number; expected_on: string }[]
+}
+export interface Unit { id: number; code: string; name: string; decimals: number; active: boolean; items: number }
+/** `quantity`, `received` and `due` are in the unit the item is used in. What starts with buy_ is what the vendor sees. */
+export interface OrderLine {
+  id: number; item: ItemRef; quantity: number; received: number; returned: number; due: number; rate: number | null; excess_reason: string
+  buy_uom: string; buy_part: number; use_part: number; buy_quantity: number; planned: number; buy_received: number; buy_due: number; buy_rate: number | null; amount: number | null
 }
 export interface Order {
   id: number; number: string; vendor: { id: number; name: string }; status: 'awaiting' | 'open' | 'closed' | 'cancelled'; status_name: string
   expected_on: string; remarks: string; end_reason: string; due: number; total: number | null; created_by: string; created_at: string
   approved_by: string | null
-  lines: { id: number; item: ItemRef; quantity: number; received: number; returned: number; due: number; rate: number | null; excess_reason: string }[]
+  lines: OrderLine[]
 }
 export interface OrderDetail extends Order {
   next: Next | null
@@ -122,7 +128,7 @@ export interface OrderDetail extends Order {
   indents: { id: number; number: string; project: string | null }[]
 }
 export interface GrnLine {
-  id: number; item: ItemRef; quantity: number; status: 'pending' | 'approved' | 'partial' | 'rejected'; status_name: string
+  id: number; item: ItemRef; quantity: number; buy_quantity: number; buy_uom: string; status: 'pending' | 'approved' | 'partial' | 'rejected'; status_name: string
   approved: number; rejected: number; returned: number; remarks: string; inspected_by: string | null; inspected_at: string | null
   files: { id: number; name: string }[]
 }
@@ -150,6 +156,9 @@ export interface ReportInfo { key: string; title: string; note: string; group: s
 export interface ReportGroup { value: string; label: string; note: string; count: number; sums: Record<string, number> }
 export interface Report {
   title: string; total: number; count: number; page: number; size: number; columns: { label: string; type: 'text' | 'date' | 'qty' | 'money' }[]; groupable: string[]; sums: Record<string, number>
+  /** What stands above the table: the answer in a few figures, and one chart. */
+  figures?: { label: string; value: number | string; type: 'qty' | 'money' | 'date'; note: string; alert: boolean }[]
+  chart?: { title: string; by: string; type: 'qty' | 'money'; bars: { label: string; value: number }[]; rest: { count: number; value: number } | null } | null
   group: string; groups: ReportGroup[]; rows: (string | number | null)[][]; links: { row: string | null; cells: Record<string, string> }[]
 }
 export interface Paged<T> { rows: T[]; total: number; page: number; size: number; to_pay?: number; counts?: Record<string, number> }
@@ -165,7 +174,7 @@ export interface VendorItem { id: number; item: ItemRef; times: number; quantity
 export interface VendorDetail extends Vendor { items: VendorItem[]; bought: number; orders: number; to_pay: number }
 export interface InwardRow {
   id: number; grn: { id: number; number: string }; po: { id: number; number: string }; received_on: string; vendor: string; item: ItemRef
-  quantity: number; approved: number; rejected: number; returned: number; challan_no: string; invoice_no: string
+  quantity: number; buy_quantity: number; buy_uom: string; approved: number; rejected: number; returned: number; challan_no: string; invoice_no: string
   status: GrnLine['status'] | 'cancelled'; status_name: string; entered_by: string
 }
 export interface Movement {

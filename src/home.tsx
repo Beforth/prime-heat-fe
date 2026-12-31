@@ -9,6 +9,7 @@ import { cn } from './lib/utils'
 import { showList } from './listing'
 import { late } from './lists'
 import { Bar, Columns, Load, None, Page, Part, brief, formatDay, link, money, n, sum, useDesk, when, type Nav } from './parts'
+import { buyUnit } from './units'
 
 // The home page. The server sends only what a person may see, and every part here appears only when its figures came.
 
@@ -49,7 +50,7 @@ const areaOf = (kind: string): Area => (/Payment|Invoice/.test(kind) ? 'Payments
 function jobs(user: User, desk: Desk): Job[] {
   const orders = may(user, 'make_orders'), receives = may(user, 'make_inward'), pays = may(user, 'record_payments'), out: Job[] = []
   if (!ACTS.some((x) => may(user, x))) return desk.alerts.map((a) => ({ area: areaOf(a.kind), title: `${a.kind}: ${a.title}`, note: a.note, verb: 'Open', to: a.link, level: a.level }))
-  if (orders) for (const i of desk.to_buy ?? []) out.push({ area: 'Purchase', title: `${n(i.to_buy)} ${i.item.uom} of ${i.item.description} is not ordered yet`, note: `Needed for ${i.project?.code ?? 'general stock'}, ${i.number}`, verb: 'Order now', to: `new:order:${i.id}`, level: 'warning' })
+  if (orders) for (const i of desk.to_buy ?? []) out.push({ area: 'Purchase', title: `${n(i.to_order)} ${buyUnit(i.item)} of ${i.item.description} is not ordered yet`, note: `Needed for ${i.project?.code ?? 'general stock'}, ${i.number}`, verb: 'Order now', to: `new:order:${i.id}`, level: 'warning' })
   if (receives) for (const d of desk.deliveries ?? []) { const gap = dayGap(desk.today, d.expected_on); if (gap <= 3) out.push({ area: 'Store', title: `${d.items} is ${gap < 0 ? 'late' : 'due'} from ${d.vendor}`, note: `${d.number}, ${gap < 0 ? 'was expected' : 'expected'} ${formatDay(d.expected_on)}. Press the button when it arrives`, verb: 'Enter inward', to: `receive:${d.id}`, level: gap < 0 ? 'danger' : 'info' }) }
   for (const a of desk.alerts) {
     const add = (on: boolean, title: string, verb: string, to = a.link, level = a.level) => { if (on) out.push({ area: areaOf(a.kind), title, note: a.note, verb, to, level }) }

@@ -229,7 +229,7 @@ export const EntryItem = ({ title, note, small }: { title: React.ReactNode; note
   <span className="block w-26 whitespace-normal @2xl/page:w-auto @2xl/page:whitespace-nowrap"><span className="block font-medium">{title}</span><span className="block text-xs text-muted-foreground">{note}</span>{small && <span className="block text-xs text-muted-foreground @2xl/page:hidden">{small}</span>}</span>
 )
 /** A number in a table, with its unit behind it and what is wrong with it below. */
-export const EntryNumber = ({ label, unit, error, className, ...input }: React.ComponentProps<typeof NumberInput> & { label: string; unit?: string; error?: string }) => (
+export const EntryNumber = ({ label, unit, error, note, className, ...input }: React.ComponentProps<typeof NumberInput> & { label: string; unit?: string; error?: string; note?: React.ReactNode }) => (
   <span className="inline-grid justify-items-end gap-1"><span className="flex items-center gap-2"><NumberInput aria-label={label} aria-invalid={error ? true : undefined} className={cn('w-20 text-end tabular-nums @2xl/page:w-28', className)} {...input} />{unit && <span className="hidden w-8 text-start text-xs text-muted-foreground @2xl/page:block">{unit}</span>}</span>
-    {error && <span className="max-w-24 text-end text-xs font-medium @2xl/page:max-w-44 whitespace-normal text-destructive">{error}</span>}</span>
+    {error && <span className="max-w-24 text-end text-xs font-medium @2xl/page:max-w-44 whitespace-normal text-destructive">{error}</span>}{note && !error && <span className="text-xs text-muted-foreground">{note}</span>}</span>
 )

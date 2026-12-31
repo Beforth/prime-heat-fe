@@ -39,3 +39,4 @@ Vercel passes `/api` on to the backend, so the sign-in cookie belongs to one add
 - Pages open one at a time at `#page:id`, so the browser's back button works.
 - Every list is a `Listing` (`src/listing.tsx`): search, filters, sortable headings and pages. The server does the work through `paged()` in `prime-heat-be/inventory/views.py`, 25 rows a page and at most 500. Small lists (items, vendors, projects, users) load whole and are paged in the browser.
 - The users get no training: a new page needs a title that says what it is for, and words explained where they stand.
+- The figure beside each report on the Reports page comes from `dashboard/` (`headline` in `src/reports.tsx`), so the page does not have to run every report.
